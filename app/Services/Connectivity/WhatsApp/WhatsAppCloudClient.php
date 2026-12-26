@@ -118,6 +118,34 @@ class WhatsAppCloudClient
     }
 
     /**
+     * A template's current review status at Meta, by id.
+     *
+     * @return array{id?: string, status?: string, rejected_reason?: string, name?: string, language?: string}
+     *
+     * @throws RequestException|ConnectionException
+     */
+    public function template(string $metaTemplateId): array
+    {
+        return $this->http()->get("/{$metaTemplateId}", ['fields' => 'name,language,status,rejected_reason'])->throw()->json();
+    }
+
+    /**
+     * Templates of a WABA, optionally one name only.
+     *
+     * @return array<int, array{id: string, name: string, language: string, status: string, rejected_reason?: string}>
+     *
+     * @throws RequestException|ConnectionException
+     */
+    public function templates(string $wabaId, ?string $name = null): array
+    {
+        return $this->http()->get("/{$wabaId}/message_templates", array_filter([
+            'fields' => 'name,language,status,rejected_reason',
+            'name' => $name,
+            'limit' => 100,
+        ]))->throw()->json('data') ?? [];
+    }
+
+    /**
      * @throws RequestException|ConnectionException
      */
     public function deleteTemplate(string $wabaId, string $name): void

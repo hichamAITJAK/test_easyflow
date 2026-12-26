@@ -223,6 +223,49 @@ class WhatsAppTemplateService
     }
 
     /**
+     * Ask Meta where the template stands, for when the status webhook was
+     * missed. Looks the template up by id, or by name and language when
+     * it was created outside EasyFlow or the id was never stored.
+     *
+     * @throws RequestException|ConnectionException
+     */
+    public function syncStatus(WhatsAppTemplate $template): WhatsAppTemplate
+    {
+        $account = $template->account()->withoutGlobalScopes()->firstOrFail();
+        $client = WhatsAppCloudClient::forToken($account->access_token);
+
+        $remote = null;
+
+        if ($template->meta_template_id) {
+            $remote = $client->template($template->meta_template_id);
+        } else {
+            foreach ($client->templates($account->waba_id, self::metaName($template->name)) as $candidate) {
+                if ($candidate['language'] === $template->language) {
+                    $remote = $candidate;
+                    break;
+                }
+            }
+        }
+
+        if ($remote === null || ! isset($remote['status'])) {
+            return $template;
+        }
+
+        $status = WhatsAppTemplateStatus::fromMeta((string) $remote['status']);
+
+        $template->forceFill([
+            'meta_template_id' => $template->meta_template_id ?? ($remote['id'] ?? null),
+            'status' => $status,
+            'rejection_reason' => $status === WhatsAppTemplateStatus::REJECTED
+                ? mb_substr((string) ($remote['rejected_reason'] ?? 'Rejected by Meta'), 0, 1000)
+                : null,
+            'reviewed_at' => in_array($status, [WhatsAppTemplateStatus::PENDING, WhatsAppTemplateStatus::DRAFT], true) ? $template->reviewed_at : Carbon::now(),
+        ])->save();
+
+        return $template;
+    }
+
+    /**
      * Submit (or resubmit after an edit) to Meta. Status becomes PENDING
      * until the template-status webhook says otherwise.
      *

@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { FileText, MoreHorizontal, Plus, Send } from 'lucide-react';
+import { FileText, MoreHorizontal, Plus, RefreshCw, Send } from 'lucide-react';
 import { useState } from 'react';
 import {
     AlertDialog,
@@ -41,6 +41,7 @@ import { formatDateTime } from '@/lib/format';
 import {
     destroy as destroyTemplate,
     submit as submitTemplate,
+    sync as syncTemplate,
 } from '@/routes/whatsapp/templates';
 import type { WhatsAppTemplate } from '@/types';
 
@@ -166,6 +167,27 @@ export function TemplatesCard({
                                         )}
                                 </div>
                                 <div className="flex shrink-0 items-start gap-1">
+                                    {template.status !== 'draft' && (
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            title={t(
+                                                'Ask Meta for the current status',
+                                            )}
+                                            onClick={() =>
+                                                router.post(
+                                                    syncTemplate(template.id)
+                                                        .url,
+                                                    {},
+                                                    { preserveScroll: true },
+                                                )
+                                            }
+                                        >
+                                            <RefreshCw className="size-4" />
+                                            {t('Check status')}
+                                        </Button>
+                                    )}
                                     {(template.status === 'draft' ||
                                         template.status === 'rejected') && (
                                         <Button

@@ -203,6 +203,7 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
             Route::post('/templates', [WhatsAppTemplateController::class, 'store'])->name('templates.store');
             Route::patch('/templates/{template}', [WhatsAppTemplateController::class, 'update'])->name('templates.update');
             Route::post('/templates/{template}/submit', [WhatsAppTemplateController::class, 'submit'])->name('templates.submit');
+            Route::post('/templates/{template}/sync', [WhatsAppTemplateController::class, 'sync'])->name('templates.sync');
             Route::delete('/templates/{template}', [WhatsAppTemplateController::class, 'destroy'])->name('templates.destroy');
 
             Route::post('/automations', [WhatsAppAutomationController::class, 'store'])->name('automations.store');

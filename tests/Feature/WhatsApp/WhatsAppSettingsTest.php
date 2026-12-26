@@ -160,3 +160,14 @@ test('unlinking disables automations and removes the number', function () {
         ->and(WhatsAppTemplate::withoutGlobalScopes()->count())->toBe(0)
         ->and(WhatsAppAutomation::withoutGlobalScopes()->count())->toBe(0);
 });
+
+test('checking a template status reads it from meta', function () {
+    Http::fake(['graph.facebook.com/*/tpl-1?*' => Http::response(['id' => 'tpl-1', 'status' => 'APPROVED'])]);
+
+    $user = makeBusinessUser();
+    $template = waTemplate(waAccount($user->business_id), ['status' => WhatsAppTemplateStatus::PENDING]);
+
+    $this->actingAs($user)->post(route('whatsapp.templates.sync', $template))->assertRedirect();
+
+    expect($template->fresh()->status)->toBe(WhatsAppTemplateStatus::APPROVED);
+});

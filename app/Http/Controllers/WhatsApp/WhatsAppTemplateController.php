@@ -103,6 +103,40 @@ class WhatsAppTemplateController extends Controller
         return back();
     }
 
+    /**
+     * Re-read the review status from Meta, for when the webhook was missed.
+     */
+    public function sync(Request $request, WhatsAppTemplate $template): RedirectResponse
+    {
+        abort_unless($template->business_id === $request->user()->business_id, 403);
+
+        if ($template->status === WhatsAppTemplateStatus::DRAFT && ! $template->meta_template_id) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => __('This template has not been submitted yet.')]);
+
+            return back();
+        }
+
+        $before = $template->status;
+
+        try {
+            $this->templates->syncStatus($template);
+        } catch (Throwable $e) {
+            Log::warning("WhatsApp template #{$template->id} status check failed: ".get_class($e));
+            Inertia::flash('toast', ['type' => 'error', 'message' => __('Meta could not be reached. Try again in a moment.')]);
+
+            return back();
+        }
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => $template->status === $before
+                ? __('Still :status at Meta.', ['status' => __(ucfirst(str_replace('pending', 'in review', $template->status->value)))])
+                : __('Status updated: :status.', ['status' => __(ucfirst(str_replace('pending', 'in review', $template->status->value)))]),
+        ]);
+
+        return back();
+    }
+
     public function destroy(Request $request, WhatsAppTemplate $template): RedirectResponse
     {
         abort_unless($template->business_id === $request->user()->business_id, 403);
