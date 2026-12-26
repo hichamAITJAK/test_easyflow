@@ -22,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $order_id
  * @property int|null $template_id
  * @property int|null $automation_id
+ * @property int|null $campaign_id
  * @property string $direction
  * @property string $customer_phone
  * @property string $customer_phone_hash
@@ -39,7 +40,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['business_id', 'whatsapp_account_id', 'order_id', 'template_id', 'automation_id', 'direction', 'customer_phone', 'customer_phone_hash', 'type', 'body', 'button_payload', 'meta_message_id', 'reply_to_meta_message_id', 'conversation_id', 'status', 'error', 'sent_at', 'delivered_at', 'read_at'])]
+#[Fillable(['business_id', 'whatsapp_account_id', 'order_id', 'template_id', 'automation_id', 'campaign_id', 'direction', 'customer_phone', 'customer_phone_hash', 'type', 'body', 'button_payload', 'meta_message_id', 'reply_to_meta_message_id', 'conversation_id', 'status', 'error', 'sent_at', 'delivered_at', 'read_at'])]
 #[Hidden(['customer_phone'])]
 #[ScopedBy([BusinessScope::class])]
 class WhatsAppMessage extends Model

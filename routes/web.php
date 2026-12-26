@@ -41,6 +41,7 @@ use App\Http\Controllers\Users\DeliveryCashSettlementController;
 use App\Http\Controllers\Users\UserController;
 use App\Http\Controllers\WhatsApp\WhatsAppAccountController;
 use App\Http\Controllers\WhatsApp\WhatsAppAutomationController;
+use App\Http\Controllers\WhatsApp\WhatsAppCampaignController;
 use App\Http\Controllers\WhatsApp\WhatsAppController;
 use App\Http\Controllers\WhatsApp\WhatsAppTemplateController;
 use Illuminate\Http\Request;
@@ -196,7 +197,10 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
             Route::get('/automations', [WhatsAppController::class, 'automations'])->name('automations.index');
             Route::get('/automations/new', [WhatsAppController::class, 'createAutomation'])->name('automations.create');
             Route::get('/automations/{automation}/edit', [WhatsAppController::class, 'editAutomation'])->name('automations.edit');
-            Route::get('/campaigns', [WhatsAppController::class, 'campaigns'])->name('campaigns.index');
+            Route::get('/campaigns', [WhatsAppCampaignController::class, 'index'])->name('campaigns.index');
+            Route::get('/campaigns/new', [WhatsAppCampaignController::class, 'create'])->name('campaigns.create');
+            Route::get('/campaigns/{campaign}', [WhatsAppCampaignController::class, 'show'])->name('campaigns.show');
+            Route::get('/campaigns/{campaign}/edit', [WhatsAppCampaignController::class, 'edit'])->name('campaigns.edit');
             Route::get('/usage', [WhatsAppController::class, 'usage'])->name('usage.index');
 
             Route::post('/accounts', [WhatsAppAccountController::class, 'store'])->name('accounts.store');
@@ -212,6 +216,17 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
             Route::post('/templates/{template}/submit', [WhatsAppTemplateController::class, 'submit'])->name('templates.submit');
             Route::post('/templates/{template}/sync', [WhatsAppTemplateController::class, 'sync'])->name('templates.sync');
             Route::delete('/templates/{template}', [WhatsAppTemplateController::class, 'destroy'])->name('templates.destroy');
+
+            // POST throughout: a campaign can carry a file, and the count is
+            // fetched while the filters change.
+            Route::post('/campaigns', [WhatsAppCampaignController::class, 'store'])->name('campaigns.store');
+            Route::post('/campaigns/audience', [WhatsAppCampaignController::class, 'audience'])->name('campaigns.audience');
+            Route::post('/campaigns/{campaign}', [WhatsAppCampaignController::class, 'update'])->name('campaigns.update');
+            Route::post('/campaigns/{campaign}/pause', [WhatsAppCampaignController::class, 'pause'])->name('campaigns.pause');
+            Route::post('/campaigns/{campaign}/resume', [WhatsAppCampaignController::class, 'resume'])->name('campaigns.resume');
+            Route::post('/campaigns/{campaign}/cancel', [WhatsAppCampaignController::class, 'cancel'])->name('campaigns.cancel');
+            Route::post('/campaigns/{campaign}/duplicate', [WhatsAppCampaignController::class, 'duplicate'])->name('campaigns.duplicate');
+            Route::delete('/campaigns/{campaign}', [WhatsAppCampaignController::class, 'destroy'])->name('campaigns.destroy');
 
             Route::post('/automations', [WhatsAppAutomationController::class, 'store'])->name('automations.store');
             Route::post('/automations/flow', [WhatsAppAutomationController::class, 'storeFlow'])->name('automations.flow.store');

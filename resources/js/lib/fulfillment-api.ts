@@ -42,7 +42,7 @@ export class FulfillmentApiError extends Error {
  * Inertia's own requests take. The value is URL-encoded in the cookie and
  * must be decoded before being sent back in the header.
  */
-function csrfToken(): string {
+export function csrfToken(): string {
     const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/);
 
     return match ? decodeURIComponent(match[1]) : '';

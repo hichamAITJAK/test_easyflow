@@ -185,12 +185,13 @@ class WhatsAppTemplateService
     /**
      * The components a send carries: body parameter values in Meta's
      * order, plus each quick-reply button's payload so the tap comes back
-     * naming what it means.
+     * naming what it means. `$payloadPrefix` replaces those payloads, for
+     * sends whose buttons must not act on an order.
      *
      * @param  array<string, string>  $values
      * @return array<int, array<string, mixed>>
      */
-    public function sendComponents(WhatsAppTemplate $template, array $values): array
+    public function sendComponents(WhatsAppTemplate $template, array $values, ?string $payloadPrefix = null): array
     {
         $components = [];
         $variables = $template->bodyVariables();
@@ -215,7 +216,7 @@ class WhatsAppTemplateService
                 'type' => 'button',
                 'sub_type' => 'quick_reply',
                 'index' => (string) $index,
-                'parameters' => [['type' => 'payload', 'payload' => (string) ($button['payload'] ?? 'button_'.$index)]],
+                'parameters' => [['type' => 'payload', 'payload' => $payloadPrefix !== null ? $payloadPrefix.$index : (string) ($button['payload'] ?? 'button_'.$index)]],
             ];
         }
 

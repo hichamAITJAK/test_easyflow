@@ -14,6 +14,14 @@ Schedule::command('whatsapp:run-due-steps')
     ->everyMinute()
     ->withoutOverlapping();
 
+// Campaigns send for most of the minute, so they run in the background:
+// order messages in the queue below never wait behind them. The lock
+// expires by itself if a run is killed.
+Schedule::command('whatsapp:send-campaigns')
+    ->everyMinute()
+    ->withoutOverlapping(5)
+    ->runInBackground();
+
 // Drains the queue and exits instead of running as a daemon, so it's safe
 // on hosts (e.g. shared hosting) where a long-lived `queue:work` process
 // isn't allowed — cron just needs to hit `schedule:run` every minute.

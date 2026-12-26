@@ -4,8 +4,10 @@ namespace App\Jobs\Shopify;
 
 use App\Models\Customer;
 use App\Models\CustomerBlacklistEntry;
+use App\Models\CustomerOptout;
 use App\Models\Order;
 use App\Models\Store;
+use App\Models\WhatsAppCampaignRecipient;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
@@ -98,6 +100,19 @@ class HandleCustomerRedactJob implements ShouldQueue
                         'address' => null,
                         'phone_hash' => null,
                     ]);
+            }
+
+            // Same rule for campaigns: names and phones go, the hash stays so
+            // the counts and an opt-out keep working.
+            if (! $remaining) {
+                WhatsAppCampaignRecipient::withoutGlobalScopes()
+                    ->where('business_id', $this->store->business_id)
+                    ->where('phone_hash', $phoneHash)
+                    ->update(['name' => null, 'phone' => null]);
+                CustomerOptout::withoutGlobalScopes()
+                    ->where('business_id', $this->store->business_id)
+                    ->where('phone_hash', $phoneHash)
+                    ->update(['phone' => null]);
             }
 
             // Blacklist entries are kept rather than deleted: erasing them

@@ -1,7 +1,6 @@
 import { Link, router } from '@inertiajs/react';
 import type { PropsWithChildren, ReactNode } from 'react';
 import Heading from '@/components/heading';
-import { Badge } from '@/components/ui/badge';
 import {
     Select,
     SelectContent,
@@ -19,11 +18,11 @@ import { index as templatesIndex } from '@/routes/whatsapp/templates';
 import { index as usageIndex } from '@/routes/whatsapp/usage';
 import type { NavItem, WhatsAppAccount, WhatsAppAccountSummary } from '@/types';
 
-const tabs: (NavItem & { soon?: boolean; needsNumber?: boolean })[] = [
+const tabs: (NavItem & { needsNumber?: boolean })[] = [
     { title: 'Numbers', href: numbersIndex() },
     { title: 'Templates', href: templatesIndex(), needsNumber: true },
     { title: 'Automations', href: automationsIndex(), needsNumber: true },
-    { title: 'Campaigns', href: campaignsIndex(), soon: true },
+    { title: 'Campaigns', href: campaignsIndex(), needsNumber: true },
     { title: 'Usage', href: usageIndex(), needsNumber: true },
 ];
 
@@ -72,13 +71,15 @@ export default function WhatsAppLayout({
     return (
         <div className="space-y-6 p-4">
             <div className="flex flex-wrap items-start justify-between gap-4">
-                <Heading
-                    title={t('WhatsApp')}
-                    description={t(
-                        'Confirm orders and keep customers posted from your own WhatsApp Business number.',
-                    )}
-                    className="mb-0"
-                />
+                <div className="min-w-0 flex-1 basis-72">
+                    <Heading
+                        title={t('WhatsApp')}
+                        description={t(
+                            'Confirm orders and keep customers posted from your own WhatsApp Business number.',
+                        )}
+                        className="mb-0"
+                    />
+                </div>
                 <div className="flex items-center gap-3">
                     {actions}
                     {account && accounts.length > 1 && !onNumbersTab ? (
@@ -154,14 +155,6 @@ export default function WhatsAppLayout({
                             )}
                         >
                             {t(tab.title)}
-                            {tab.soon && (
-                                <Badge
-                                    variant="secondary"
-                                    className="px-1.5 py-0 text-[10px] font-medium uppercase"
-                                >
-                                    {t('Soon')}
-                                </Badge>
-                            )}
                         </Link>
                     );
                 })}

@@ -203,3 +203,99 @@ export type WhatsAppMessage = {
     created_at: string | null;
     template?: { id: number; name: string } | null;
 };
+
+/** Mirrors App\Enums\WhatsAppCampaignStatus. */
+export type WhatsAppCampaignStatus =
+    'draft' | 'scheduled' | 'sending' | 'paused' | 'done' | 'cancelled';
+
+export type WhatsAppCampaignFunnel = {
+    pending: number;
+    sent: number;
+    delivered: number;
+    read: number;
+    replied: number;
+    failed: number;
+    skipped: number;
+    opted_out: number;
+};
+
+/** Where a template variable's value comes from. */
+export type WhatsAppVariableSource =
+    'first_name' | 'city' | 'last_product' | 'last_store' | 'text';
+
+/** `text` is the value itself, or the fallback when the source is empty. */
+export type WhatsAppVariableRule = {
+    source: WhatsAppVariableSource;
+    text: string;
+};
+
+export type WhatsAppAudienceType = 'customers' | 'file';
+
+export type WhatsAppAudienceFilters = {
+    cities?: string[];
+    store_ids?: number[];
+    delivered?: boolean;
+    last_order?: 'any' | 'within' | 'before';
+    days?: number;
+};
+
+export type WhatsAppCampaign = {
+    id: number;
+    name: string;
+    status: WhatsAppCampaignStatus;
+    pause_reason: 'user' | 'number' | 'template' | 'errors' | null;
+    template_id: number | null;
+    template_name: string | null;
+    audience_type: WhatsAppAudienceType;
+    respect_quiet_hours: boolean;
+    recipients_count: number;
+    funnel: WhatsAppCampaignFunnel;
+    scheduled_at: string | null;
+    started_at: string | null;
+    finished_at: string | null;
+    created_at: string | null;
+};
+
+/** What the wizard needs on top, to edit a saved campaign. */
+export type WhatsAppCampaignDraft = WhatsAppCampaign & {
+    variables: Record<string, WhatsAppVariableRule>;
+    audience: WhatsAppAudienceFilters;
+    /** On the merchant's clock, `yyyy-MM-ddTHH:mm`. */
+    scheduled_local: string | null;
+};
+
+export type WhatsAppAudienceCount = {
+    matched: number;
+    blacklisted: number;
+    opted_out: number;
+    invalid: number;
+    duplicates: number;
+    recipients: number;
+};
+
+/** What campaigns may still send; null means no limit. */
+export type WhatsAppCapacity = {
+    per_day: number | null;
+    left: number | null;
+    known: boolean;
+};
+
+export type WhatsAppCampaignRecipient = {
+    id: number;
+    name: string | null;
+    phone: string | null;
+    status:
+        | 'pending'
+        | 'sending'
+        | 'sent'
+        | 'delivered'
+        | 'read'
+        | 'failed'
+        | 'skipped';
+    error: string | null;
+    sent_at: string | null;
+    clicked_button: string | null;
+    reply: string | null;
+    replied_at: string | null;
+    opted_out_at: string | null;
+};

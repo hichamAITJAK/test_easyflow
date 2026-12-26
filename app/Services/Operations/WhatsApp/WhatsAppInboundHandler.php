@@ -9,9 +9,11 @@ use App\Enums\WhatsAppTemplateStatus;
 use App\Events\WhatsApp\WhatsAppInboundReceived;
 use App\Events\WhatsApp\WhatsAppMessageStatusChanged;
 use App\Events\WhatsApp\WhatsAppTemplateReviewed;
+use App\Models\CustomerOptout;
 use App\Models\Order;
 use App\Models\OrderStatusEvent;
 use App\Models\WhatsAppAccount;
+use App\Models\WhatsAppCampaignRecipient;
 use App\Models\WhatsAppMessage;
 use App\Models\WhatsAppTemplate;
 use App\Services\Connectivity\WhatsApp\WhatsAppCloudClient;
@@ -34,9 +36,16 @@ class WhatsAppInboundHandler
     /** Prefix of the list rows the cancel-reason picker offers. */
     private const CANCEL_PREFIX = 'cancel_reason:';
 
+    /** Meta's error when the customer turned the business's offers off in WhatsApp. */
+    private const META_OPTED_OUT = 131050;
+
+    /** How long a reply that quotes nothing still counts for a campaign. */
+    private const CAMPAIGN_REPLY_DAYS = 7;
+
     public function __construct(
         private readonly OrderService $orders,
         private readonly WhatsAppMessenger $messenger,
+        private readonly WhatsAppOptoutService $optouts,
     ) {}
 
     /**
@@ -88,6 +97,11 @@ class WhatsAppInboundHandler
             $errors = $status['errors'][0] ?? [];
             $attributes['error'] = mb_substr(trim(($errors['title'] ?? 'Failed').' '.($errors['error_data']['details'] ?? '')), 0, 500);
             $attributes['status'] = $to;
+
+            if ((int) ($errors['code'] ?? 0) === self::META_OPTED_OUT) {
+                $this->optouts->record($message->business_id, $message->customer_phone, CustomerOptout::SOURCE_META);
+                WhatsAppCampaignRecipient::withoutGlobalScopes()->where('message_id', $message->id)->update(['opted_out_at' => $at]);
+            }
         } elseif ($to->rank() > $from->rank() && $from !== WhatsAppMessageStatus::FAILED) {
             $attributes['status'] = $to;
         }
@@ -123,16 +137,19 @@ class WhatsAppInboundHandler
 
         $parent = $replyTo ? WhatsAppMessage::withoutGlobalScopes()->where('meta_message_id', $replyTo)->first() : null;
         $order = $parent?->order_id ? Order::withoutGlobalScopes()->find($parent->order_id) : null;
-        $order ??= $this->latestOpenOrder($account, $phone);
+        // An answer to a campaign is not about an order, even when one is open.
+        $order ??= $parent?->campaign_id ? null : $this->latestOpenOrder($account, $phone);
+        $recipient = $this->campaignRecipient($account, $phone, $parent);
 
         $message = WhatsAppMessage::withoutGlobalScopes()->create([
             'business_id' => $account->business_id,
             'whatsapp_account_id' => $account->id,
             'order_id' => $order?->id,
             'template_id' => $parent?->template_id,
+            'campaign_id' => $recipient?->campaign_id,
             'direction' => WhatsAppMessage::INBOUND,
             'customer_phone' => $phone,
-            'customer_phone_hash' => $order->customer_phone_hash ?? hash('sha256', $phone),
+            'customer_phone_hash' => $order->customer_phone_hash ?? WhatsAppOptoutService::hash($phone),
             'type' => $type,
             'body' => $body,
             'button_payload' => $buttonPayload,
@@ -143,15 +160,68 @@ class WhatsAppInboundHandler
 
         $this->markRead($account, $metaId);
 
-        $language = $parent?->template_id
-            ? (WhatsAppTemplate::withoutGlobalScopes()->whereKey($parent->template_id)->value('language') ?? 'fr')
+        $templateId = $parent->template_id ?? $recipient?->message()->withoutGlobalScopes()->value('template_id');
+        $language = $templateId
+            ? (WhatsAppTemplate::withoutGlobalScopes()->whereKey($templateId)->value('language') ?? 'fr')
             : 'fr';
+
+        $this->recordCampaignReply($recipient, $message);
+
+        if (in_array($type, ['text', 'button'], true) && $this->optouts->isStop($body)) {
+            $this->optOut($account, $recipient, $phone, $language);
+        }
 
         if ($order !== null && $buttonPayload !== null) {
             $this->act($account, $order, $buttonPayload, $phone, $language);
         }
 
         WhatsAppInboundReceived::dispatch($message);
+    }
+
+    /**
+     * The campaign this message answers: the one it quotes, or, when it
+     * quotes nothing, the one that was our last message to this phone.
+     */
+    private function campaignRecipient(WhatsAppAccount $account, string $phone, ?WhatsAppMessage $parent): ?WhatsAppCampaignRecipient
+    {
+        $source = $parent ?? WhatsAppMessage::withoutGlobalScopes()
+            ->where('whatsapp_account_id', $account->id)
+            ->where('customer_phone_hash', WhatsAppOptoutService::hash($phone))
+            ->where('direction', WhatsAppMessage::OUTBOUND)
+            ->where('created_at', '>', now()->subDays(self::CAMPAIGN_REPLY_DAYS))
+            ->latest('id')
+            ->first();
+
+        return $source?->campaign_id
+            ? WhatsAppCampaignRecipient::withoutGlobalScopes()->where('message_id', $source->id)->first()
+            : null;
+    }
+
+    /** The first reply and the first button tapped are the ones kept. */
+    private function recordCampaignReply(?WhatsAppCampaignRecipient $recipient, WhatsAppMessage $message): void
+    {
+        if ($recipient === null) {
+            return;
+        }
+
+        $recipient->forceFill([
+            'replied_at' => $recipient->replied_at ?? now(),
+            'reply_message_id' => $recipient->reply_message_id ?? $message->id,
+            'clicked_button' => $recipient->clicked_button ?? ($message->type === 'button' && $message->body !== null ? mb_substr($message->body, 0, 64) : null),
+        ])->save();
+    }
+
+    /**
+     * No more campaigns for this phone (PRD 13.7). Said back once, so the
+     * customer knows order messages continue.
+     */
+    private function optOut(WhatsAppAccount $account, ?WhatsAppCampaignRecipient $recipient, string $phone, string $language): void
+    {
+        $recipient?->forceFill(['opted_out_at' => $recipient->opted_out_at ?? now()])->save();
+
+        if ($this->optouts->record($account->business_id, $phone, CustomerOptout::SOURCE_REPLY)) {
+            $this->messenger->sendText($account, null, $phone, $this->text('opted_out', $language));
+        }
     }
 
     /**
@@ -349,6 +419,7 @@ class WhatsAppInboundHandler
                 'cancel_button' => 'Choisir une raison',
                 'cancelled' => 'Votre commande a été annulée. Merci de nous avoir prévenus.',
                 'edit_ack' => 'Bien reçu. Un conseiller vous appellera très vite pour modifier votre commande.',
+                'opted_out' => "C'est noté, vous ne recevrez plus nos offres. Les messages sur vos commandes continuent.",
                 'already_handled' => 'Cette commande a déjà été traitée. Un conseiller reste à votre disposition.',
             ],
             'ar' => [
@@ -356,6 +427,7 @@ class WhatsAppInboundHandler
                 'cancel_button' => 'اختر السبب',
                 'cancelled' => 'تم إلغاء طلبك. شكراً لإخبارنا.',
                 'edit_ack' => 'تم الاستلام. سيتصل بك أحد مستشارينا قريباً لتعديل طلبك.',
+                'opted_out' => 'تم التسجيل، لن تصلك عروضنا بعد الآن. ستستمر الرسائل الخاصة بطلباتك.',
                 'already_handled' => 'تمت معالجة هذا الطلب مسبقاً. مستشارونا في خدمتك.',
             ],
             'en' => [
@@ -363,6 +435,7 @@ class WhatsAppInboundHandler
                 'cancel_button' => 'Choose a reason',
                 'cancelled' => 'Your order has been cancelled. Thank you for letting us know.',
                 'edit_ack' => 'Got it. An agent will call you shortly to update your order.',
+                'opted_out' => 'Noted, you will not receive our offers anymore. Messages about your orders continue.',
                 'already_handled' => 'This order has already been handled. Our team remains available.',
             ],
         ];

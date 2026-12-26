@@ -5,6 +5,7 @@ namespace App\Services\Operations\WhatsApp;
 use App\Enums\WhatsAppMessageStatus;
 use App\Models\Order;
 use App\Models\WhatsAppAccount;
+use App\Models\WhatsAppCampaign;
 use App\Models\WhatsAppMessage;
 use App\Models\WhatsAppTemplate;
 use App\Services\Connectivity\WhatsApp\WhatsAppCloudClient;
@@ -38,6 +39,30 @@ class WhatsAppMessenger
             WhatsAppTemplateService::metaName($template->name),
             $template->language,
             $this->templates->sendComponents($template, $values),
+        ));
+    }
+
+    /**
+     * A campaign's template (PRD 13.7): no order behind it, so its buttons
+     * carry the campaign and never confirm or cancel anything.
+     *
+     * @param  array<string, string>  $values
+     */
+    public function sendCampaign(WhatsAppAccount $account, WhatsAppTemplate $template, WhatsAppCampaign $campaign, string $phone, array $values): WhatsAppMessage
+    {
+        $message = $this->log($account, null, $phone, [
+            'template_id' => $template->id,
+            'campaign_id' => $campaign->id,
+            'type' => 'template',
+            'body' => $this->templates->render($template->body, $values),
+        ]);
+
+        return $this->deliver($message, fn (WhatsAppCloudClient $client): string => $client->sendTemplate(
+            $account->phone_number_id,
+            WhatsAppCloudClient::recipient($phone),
+            WhatsAppTemplateService::metaName($template->name),
+            $template->language,
+            $this->templates->sendComponents($template, $values, "campaign:{$campaign->id}:"),
         ));
     }
 
@@ -79,7 +104,7 @@ class WhatsAppMessenger
             'order_id' => $order?->id,
             'direction' => WhatsAppMessage::OUTBOUND,
             'customer_phone' => $phone,
-            'customer_phone_hash' => $order->customer_phone_hash ?? hash('sha256', $phone),
+            'customer_phone_hash' => $order->customer_phone_hash ?? WhatsAppOptoutService::hash($phone),
             'status' => WhatsAppMessageStatus::QUEUED,
             ...$attributes,
         ]);
