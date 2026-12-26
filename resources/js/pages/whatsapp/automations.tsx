@@ -1,13 +1,14 @@
 import { Head } from '@inertiajs/react';
 import { AutomationsCard } from '@/components/whatsapp/automations-card';
+import { QuietHoursCard } from '@/components/whatsapp/quiet-hours-card';
 import { useTranslation } from '@/hooks/use-translation';
 import WhatsAppLayout from '@/layouts/whatsapp/layout';
 import type {
     WhatsAppAccount,
     WhatsAppAccountSummary,
     WhatsAppAutomation,
-    WhatsAppAutomationTrigger,
     WhatsAppTemplate,
+    WhatsAppTriggerOption,
 } from '@/types';
 
 export default function WhatsAppAutomations({
@@ -16,6 +17,8 @@ export default function WhatsAppAutomations({
     templates,
     automations,
     stores,
+    agents,
+    sources,
     triggers,
 }: {
     account: WhatsAppAccount | null;
@@ -23,7 +26,9 @@ export default function WhatsAppAutomations({
     templates: WhatsAppTemplate[];
     automations: WhatsAppAutomation[];
     stores: { id: number; name: string }[];
-    triggers: { value: WhatsAppAutomationTrigger; label: string }[];
+    agents: { id: number; name: string }[];
+    sources: { value: string; label: string }[];
+    triggers: WhatsAppTriggerOption[];
 }) {
     const { t } = useTranslation();
 
@@ -33,13 +38,18 @@ export default function WhatsAppAutomations({
             <h1 className="sr-only">{t('WhatsApp automations')}</h1>
 
             {account && (
-                <AutomationsCard
-                    automations={automations}
-                    templates={templates}
-                    stores={stores}
-                    triggers={triggers}
-                    accountId={account.id}
-                />
+                <>
+                    <AutomationsCard
+                        automations={automations}
+                        templates={templates}
+                        stores={stores}
+                        agents={agents}
+                        sources={sources}
+                        triggers={triggers}
+                        accountId={account.id}
+                    />
+                    <QuietHoursCard key={account.id} account={account} />
+                </>
             )}
         </WhatsAppLayout>
     );

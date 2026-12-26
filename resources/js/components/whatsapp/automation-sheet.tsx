@@ -26,25 +26,17 @@ import {
 } from '@/components/ui/sheet';
 import { Spinner } from '@/components/ui/spinner';
 import { useTranslation } from '@/hooks/use-translation';
-import {
-    store as storeAutomation,
-    update as updateAutomation,
-} from '@/routes/whatsapp/automations';
-import type {
-    WhatsAppAutomation,
-    WhatsAppAutomationTrigger,
-    WhatsAppTemplate,
-} from '@/types';
+import { store as storeAutomation } from '@/routes/whatsapp/automations';
+import type { WhatsAppAutomationTrigger, WhatsAppTemplate } from '@/types';
 
 /**
- * The Phase 1 drawer form (PRD 13.6): when → for which stores → send
- * which template. It writes the same {nodes, edges} graph the Phase 2
- * canvas will open, so nothing built here is thrown away.
+ * The quick form (PRD 13.6): when → for which stores → send which
+ * template. It writes the graph the canvas opens, where it is edited
+ * from then on.
  */
 type SheetProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    automation: WhatsAppAutomation | null;
     templates: WhatsAppTemplate[];
     stores: { id: number; name: string }[];
     triggers: { value: WhatsAppAutomationTrigger; label: string }[];
@@ -55,22 +47,14 @@ type SheetProps = {
 export function AutomationSheet({ open, onOpenChange, ...rest }: SheetProps) {
     return (
         <Sheet open={open} onOpenChange={onOpenChange}>
-            {/* Mounted per opening, so the form starts from the automation
-                it was opened with and nothing has to be resynced. */}
-            {open && (
-                <AutomationForm
-                    key={rest.automation?.id ?? 'new'}
-                    onOpenChange={onOpenChange}
-                    {...rest}
-                />
-            )}
+            {/* Mounted per opening, so the form always starts empty. */}
+            {open && <AutomationForm onOpenChange={onOpenChange} {...rest} />}
         </Sheet>
     );
 }
 
 function AutomationForm({
     onOpenChange,
-    automation,
     templates,
     stores,
     triggers,
@@ -111,23 +95,17 @@ function AutomationForm({
             onFinish: () => setProcessing(false),
         };
 
-        if (automation) {
-            router.patch(updateAutomation(automation.id).url, payload, options);
-        } else {
-            router.post(
-                storeAutomation().url,
-                { ...payload, whatsapp_account_id: accountId },
-                options,
-            );
-        }
+        router.post(
+            storeAutomation().url,
+            { ...payload, whatsapp_account_id: accountId },
+            options,
+        );
     };
 
     return (
         <SheetContent className="flex w-full flex-col sm:max-w-md">
             <SheetHeader>
-                <SheetTitle>
-                    {automation ? t('Edit automation') : t('New automation')}
-                </SheetTitle>
+                <SheetTitle>{t('New automation')}</SheetTitle>
                 <SheetDescription>
                     {t(
                         'When something happens to an order, send the customer a template.',
@@ -252,7 +230,7 @@ function AutomationForm({
                     disabled={processing || !templateId}
                 >
                     {processing && <Spinner className="size-4" />}
-                    {automation ? t('Save') : t('Create automation')}
+                    {t('Create automation')}
                 </Button>
             </SheetFooter>
         </SheetContent>

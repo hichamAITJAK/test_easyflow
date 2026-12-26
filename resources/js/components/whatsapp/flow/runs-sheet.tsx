@@ -1,0 +1,203 @@
+import { Link, router } from '@inertiajs/react';
+import { History } from 'lucide-react';
+import { useState } from 'react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+    Empty,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyTitle,
+} from '@/components/ui/empty';
+import {
+    Sheet,
+    SheetContent,
+    SheetDescription,
+    SheetHeader,
+    SheetTitle,
+    SheetTrigger,
+} from '@/components/ui/sheet';
+import { useTranslation } from '@/hooks/use-translation';
+import { formatDateTime } from '@/lib/format';
+import { confirmationStatusLabels } from '@/lib/order-status';
+import type { Translate } from '@/lib/whatsapp-flow';
+import { show as showOrder } from '@/routes/orders';
+import type {
+    OrderConfirmationStatus,
+    WhatsAppAutomationRun,
+    WhatsAppTriggerOption,
+} from '@/types';
+
+const statusLabels: Record<WhatsAppAutomationRun['status'], string> = {
+    running: 'Running',
+    waiting: 'Waiting',
+    done: 'Finished',
+    dropped: 'Dropped',
+    failed: 'Failed',
+};
+
+const reasons: Record<string, string> = {
+    order_moved_on: 'the order moved on',
+    order_deleted: 'the order was deleted',
+    automation_off: 'the automation was switched off',
+    step_removed: 'the next step was removed',
+    already_handled: 'the order was already handled',
+    agent_missing: 'the agent is gone',
+    number_inactive: 'the number is not active',
+    template_not_approved: 'the template is not approved',
+    no_phone: 'the order has no phone number',
+};
+
+function stepLine(
+    step: WhatsAppAutomationRun['steps'][number],
+    triggers: WhatsAppTriggerOption[],
+    t: Translate,
+): string {
+    const reason = t(reasons[step.detail ?? ''] ?? 'unknown reason');
+
+    if (step.result === 'dropped') {
+        return t('Dropped: :reason', { reason });
+    }
+
+    if (step.result === 'skipped') {
+        return t('Skipped: :reason', { reason });
+    }
+
+    switch (step.type) {
+        case 'trigger':
+            return t(
+                triggers.find((tr) => tr.value === step.result)?.label ??
+                    step.result,
+            );
+        case 'condition':
+            return step.result === 'yes'
+                ? t('Condition met')
+                : t('Condition not met');
+        case 'wait': {
+            const time = step.detail ? formatDateTime(step.detail) : '';
+
+            return step.result === 'quiet_hours'
+                ? t('Quiet hours, held until :time', { time })
+                : t('Waits until :time', { time });
+        }
+        case 'send_template':
+            return step.result === 'sent'
+                ? t('Sent :name', { name: step.detail ?? '' })
+                : t('Could not send :name', { name: step.detail ?? '' });
+        case 'set_status':
+            return t('Status changed to :status', {
+                status: t(
+                    confirmationStatusLabels[
+                        step.detail as OrderConfirmationStatus
+                    ],
+                ),
+            });
+        case 'flag_agent':
+            return t('Handed over to an agent');
+        case 'assign_agent':
+            return t('Assigned to :name', { name: step.detail ?? '' });
+        default:
+            return t('Something went wrong here');
+    }
+}
+
+/** What the flow did for each order, latest first. */
+export function RunsSheet({
+    runs,
+    triggers,
+}: {
+    runs: WhatsAppAutomationRun[];
+    triggers: WhatsAppTriggerOption[];
+}) {
+    const { t } = useTranslation();
+    const [open, setOpen] = useState(false);
+
+    return (
+        <Sheet
+            open={open}
+            onOpenChange={(next: boolean) => {
+                setOpen(next);
+
+                if (next) {
+                    router.reload({ only: ['runs'] });
+                }
+            }}
+        >
+            <SheetTrigger asChild>
+                <Button type="button" variant="ghost">
+                    <History className="size-4" />
+                    <span className="max-sm:sr-only">{t('Activity')}</span>
+                </Button>
+            </SheetTrigger>
+            <SheetContent className="flex w-full flex-col data-[side=right]:w-full data-[side=right]:sm:max-w-md">
+                <SheetHeader>
+                    <SheetTitle>{t('Activity')}</SheetTitle>
+                    <SheetDescription>
+                        {t('The last 30 orders that went through this flow.')}
+                    </SheetDescription>
+                </SheetHeader>
+                <div className="flex-1 overflow-y-auto px-4 pb-4">
+                    {runs.length === 0 ? (
+                        <Empty className="border-0 py-10">
+                            <EmptyHeader>
+                                <EmptyTitle>{t('Nothing yet')}</EmptyTitle>
+                                <EmptyDescription>
+                                    {t(
+                                        'Each order that starts this flow will show here, step by step.',
+                                    )}
+                                </EmptyDescription>
+                            </EmptyHeader>
+                        </Empty>
+                    ) : (
+                        <ul className="divide-y">
+                            {runs.map((run) => (
+                                <li key={run.id} className="space-y-2 py-4">
+                                    <div className="flex items-center justify-between gap-3">
+                                        <Link
+                                            href={showOrder(run.order_id)}
+                                            className="text-sm font-medium hover:underline"
+                                        >
+                                            {run.order_reference ??
+                                                `#${run.order_id}`}
+                                        </Link>
+                                        <Badge
+                                            variant={
+                                                run.status === 'failed'
+                                                    ? 'destructive'
+                                                    : 'secondary'
+                                            }
+                                        >
+                                            {t(statusLabels[run.status])}
+                                        </Badge>
+                                    </div>
+                                    <ol className="space-y-1 text-sm">
+                                        {run.steps.map((step, i) => (
+                                            <li
+                                                key={i}
+                                                className="flex justify-between gap-3"
+                                            >
+                                                <span>
+                                                    {stepLine(
+                                                        step,
+                                                        triggers,
+                                                        t,
+                                                    )}
+                                                </span>
+                                                <time
+                                                    dateTime={step.at}
+                                                    className="shrink-0 text-xs leading-5 text-muted-foreground tabular-nums"
+                                                >
+                                                    {formatDateTime(step.at)}
+                                                </time>
+                                            </li>
+                                        ))}
+                                    </ol>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </div>
+            </SheetContent>
+        </Sheet>
+    );
+}

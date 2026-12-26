@@ -1,13 +1,17 @@
 <?php
 
+use App\Enums\WhatsAppTemplateStatus;
 use App\Models\Business;
 use App\Models\EcommercePlatform;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Store;
 use App\Models\User;
+use App\Models\WhatsAppAccount;
+use App\Models\WhatsAppTemplate;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /*
@@ -174,4 +178,45 @@ function makeOrdersFor(array $figures): void
             }
         }
     }
+}
+
+// WhatsApp module: a linked number, an approved template, a Meta that accepts everything.
+
+function waAccount(int $businessId, array $overrides = []): WhatsAppAccount
+{
+    return WhatsAppAccount::withoutGlobalScopes()->create([
+        'business_id' => $businessId,
+        'waba_id' => '111',
+        'phone_number_id' => '222',
+        'display_phone_number' => '+212 600-000000',
+        'access_token' => 'token',
+        'status' => 'active',
+        ...$overrides,
+    ]);
+}
+
+function waTemplate(WhatsAppAccount $account, array $overrides = []): WhatsAppTemplate
+{
+    return WhatsAppTemplate::withoutGlobalScopes()->create([
+        'business_id' => $account->business_id,
+        'whatsapp_account_id' => $account->id,
+        'name' => 'order_confirmation',
+        'language' => 'fr',
+        'category' => 'utility',
+        'body' => 'Bonjour {{customer_name}}, confirmez {{order_reference}} ?',
+        'buttons' => [
+            ['type' => 'quick_reply', 'text' => 'Confirmer', 'payload' => 'confirm'],
+            ['type' => 'quick_reply', 'text' => 'Modifier', 'payload' => 'edit'],
+            ['type' => 'quick_reply', 'text' => 'Annuler', 'payload' => 'cancel'],
+        ],
+        'status' => WhatsAppTemplateStatus::APPROVED,
+        'meta_template_id' => 'tpl-1',
+        ...$overrides,
+    ]);
+}
+
+function fakeMetaOk(): void
+{
+    // A closure: every send gets its own Meta id, like the real API.
+    Http::fake(['graph.facebook.com/*' => fn () => Http::response(['messages' => [['id' => 'wamid.'.uniqid('', true)]]])]);
 }

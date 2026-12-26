@@ -264,9 +264,14 @@ class OrderService
             $newStatus = OrderConfirmationStatus::TEST_COMPLETED;
         }
 
-        // Any outcome answers a customer's WhatsApp "Edit" request, so the
-        // flag that put the order at the top of the queue goes with it.
-        $attributes = ['confirmation_status' => $newStatus, 'whatsapp_edit_requested' => false];
+        $attributes = ['confirmation_status' => $newStatus];
+
+        // Any outcome answers what WhatsApp asked an agent to do, so the
+        // flags that put the order at the top of the queue go with it.
+        // Being given to an agent is not an outcome.
+        if (! in_array($newStatus, OrderConfirmationStatus::toCall(), true)) {
+            $attributes += ['whatsapp_edit_requested' => false, 'whatsapp_agent_requested' => false];
+        }
 
         if ($newStatus === OrderConfirmationStatus::CANCELLED) {
             $attributes['cancellation_reason_code'] = $cancellationReasonCode;

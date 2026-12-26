@@ -13,12 +13,6 @@ use Illuminate\Support\Facades\Http;
 
 uses(RefreshDatabase::class);
 
-function fakeMetaOk(): void
-{
-    // A closure: every send gets its own Meta id, like the real API.
-    Http::fake(['graph.facebook.com/*' => fn () => Http::response(['messages' => [['id' => 'wamid.'.uniqid('', true)]]])]);
-}
-
 test('a new order gets the confirmation template when auto-confirmation is on', function () {
     fakeMetaOk();
     $user = makeBusinessUser();

@@ -4,17 +4,17 @@ namespace App\Jobs\WhatsApp;
 
 use App\Enums\OrderConfirmationStatus;
 use App\Models\Order;
+use App\Models\Scopes\BusinessScope;
 use App\Models\WhatsAppAccount;
-use App\Models\WhatsAppAutomation;
 use App\Models\WhatsAppTemplate;
 use App\Services\Operations\WhatsApp\WhatsAppMessenger;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
- * Sends one template to one order's customer, off the request. The send
- * is re-checked here, not only when queued: the order may have been
- * confirmed or cancelled by an agent while the job waited, in which case
+ * Sends the auto-confirmation request to one order's customer, off the
+ * request. The send is re-checked here, not only when queued: the order
+ * may have been confirmed or cancelled by an agent while the job waited, in which case
  * a confirmation request would only confuse the customer.
  *
  * Not retried: WhatsAppMessenger records a failure on the message row,
@@ -30,14 +30,11 @@ class SendWhatsAppTemplateJob implements ShouldQueue
         public readonly int $orderId,
         public readonly int $accountId,
         public readonly int $templateId,
-        public readonly ?int $automationId = null,
-        /** True for the auto-confirmation request, which only makes sense while the order awaits an outcome. */
-        public readonly bool $requiresAwaitingOutcome = false,
     ) {}
 
     public function handle(WhatsAppMessenger $messenger): void
     {
-        $order = Order::withoutGlobalScopes()->find($this->orderId);
+        $order = Order::withoutGlobalScope(BusinessScope::class)->find($this->orderId);
         $account = WhatsAppAccount::withoutGlobalScopes()->find($this->accountId);
         $template = WhatsAppTemplate::withoutGlobalScopes()->find($this->templateId);
 
@@ -45,7 +42,7 @@ class SendWhatsAppTemplateJob implements ShouldQueue
             return;
         }
 
-        if ($this->requiresAwaitingOutcome && ! in_array($order->confirmation_status, OrderConfirmationStatus::awaitingOutcome(), true)) {
+        if (! in_array($order->confirmation_status, OrderConfirmationStatus::awaitingOutcome(), true)) {
             return;
         }
 
@@ -53,10 +50,6 @@ class SendWhatsAppTemplateJob implements ShouldQueue
             return;
         }
 
-        $message = $messenger->sendTemplate($account, $template, $order, $this->automationId);
-
-        if ($this->automationId && $message->status->value !== 'failed') {
-            WhatsAppAutomation::withoutGlobalScopes()->whereKey($this->automationId)->increment('sent_count');
-        }
+        $messenger->sendTemplate($account, $template, $order);
     }
 }

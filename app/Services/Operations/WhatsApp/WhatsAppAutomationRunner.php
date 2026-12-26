@@ -4,16 +4,16 @@ namespace App\Services\Operations\WhatsApp;
 
 use App\Enums\WhatsAppAutomationTrigger;
 use App\Jobs\WhatsApp\SendWhatsAppTemplateJob;
+use App\Jobs\WhatsApp\StartWhatsAppAutomationJob;
 use App\Models\Order;
 use App\Models\WhatsAppAccount;
 use App\Models\WhatsAppAutomation;
 use App\Models\WhatsAppTemplate;
 
 /**
- * Phase 1 of the automation engine (PRD 13.5, 13.6): on an order event,
- * queue the auto-confirmation request and every active automation whose
- * trigger matches and whose store condition the order passes. Delay and
- * at-time nodes arrive with Phase 2; today every action runs now.
+ * What an order event sets off (PRD 13.5, 13.6): the auto-confirmation
+ * request, and every active automation on the order's number whose
+ * trigger matches. Only queues; WhatsAppFlowWalker does the walking.
  */
 class WhatsAppAutomationRunner
 {
@@ -41,18 +41,7 @@ class WhatsAppAutomationRunner
             ->get();
 
         foreach ($automations as $automation) {
-            $templateId = $automation->templateId();
-            $storeIds = $automation->storeIds();
-
-            if ($templateId === null || ($storeIds !== null && ! in_array((int) $order->store_id, $storeIds, true))) {
-                continue;
-            }
-
-            if (! $this->approved($templateId, $account)) {
-                continue;
-            }
-
-            SendWhatsAppTemplateJob::dispatch($order->id, $account->id, $templateId, $automation->id);
+            StartWhatsAppAutomationJob::dispatch($automation->id, $order->id);
         }
     }
 
@@ -66,7 +55,7 @@ class WhatsAppAutomationRunner
             return;
         }
 
-        SendWhatsAppTemplateJob::dispatch($order->id, $account->id, $account->confirmation_template_id, null, requiresAwaitingOutcome: true);
+        SendWhatsAppTemplateJob::dispatch($order->id, $account->id, $account->confirmation_template_id);
     }
 
     /**

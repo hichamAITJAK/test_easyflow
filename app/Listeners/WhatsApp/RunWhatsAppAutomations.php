@@ -29,6 +29,9 @@ class RunWhatsAppAutomations
         $trigger = match ($event->toStatus) {
             OrderConfirmationStatus::CONFIRMED, OrderConfirmationStatus::CONFIRMED_FOLLOWUP => WhatsAppAutomationTrigger::ORDER_CONFIRMED,
             OrderConfirmationStatus::CANCELLED => WhatsAppAutomationTrigger::ORDER_CANCELLED,
+            OrderConfirmationStatus::FAKE => WhatsAppAutomationTrigger::ORDER_FAKE,
+            OrderConfirmationStatus::NO_ANSWER, OrderConfirmationStatus::BUSY, OrderConfirmationStatus::VOICEMAIL => WhatsAppAutomationTrigger::NO_ANSWER,
+            OrderConfirmationStatus::SUBMITTED_TO_COURIER => WhatsAppAutomationTrigger::SHIPMENT_CREATED,
             default => null,
         };
 

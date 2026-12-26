@@ -44,6 +44,8 @@ export type WhatsAppAccount = {
     auto_confirmation_enabled: boolean;
     confirmation_template_id: number | null;
     thank_you_template_id: number | null;
+    quiet_start: string | null;
+    quiet_end: string | null;
     last_synced_at: string | null;
     created_at: string | null;
 };
@@ -67,18 +69,103 @@ export type WhatsAppAutomationTrigger =
     | 'order_created'
     | 'order_confirmed'
     | 'order_cancelled'
+    | 'order_fake'
+    | 'no_answer'
+    | 'shipment_created'
     | 'out_for_delivery'
     | 'delivered'
     | 'returned';
+
+export type WhatsAppTriggerOption = {
+    value: WhatsAppAutomationTrigger;
+    label: string;
+    category: 'order' | 'shipping';
+};
+
+export type WhatsAppRuleField =
+    | 'store_id'
+    | 'source_platform'
+    | 'customer_city'
+    | 'confirmation_status'
+    | 'total_amount'
+    | 'call_attempts'
+    | 'customer_type'
+    | 'is_blacklisted'
+    | 'customer_replied';
+
+export type WhatsAppRule = {
+    field: WhatsAppRuleField;
+    op: 'in' | 'not_in' | 'gte' | 'lte' | 'is';
+    value: string | number | (string | number)[];
+};
+
+/** One step of a flow. Checked by WhatsAppFlowValidator on save. */
+export type WhatsAppFlowNode = { id: string } & (
+    | { type: 'trigger'; data: { trigger: WhatsAppAutomationTrigger } }
+    /** Outer array = OR, inner arrays = AND. */
+    | { type: 'condition'; data: { groups: WhatsAppRule[][] } }
+    | {
+          type: 'delay';
+          data:
+              | {
+                    mode: 'delay';
+                    amount: number | '';
+                    unit: 'minutes' | 'hours' | 'days';
+                }
+              | { mode: 'at_time'; time: string };
+      }
+    | {
+          type: 'action';
+          data:
+              | { action: 'send_template'; template_id: number | null }
+              | {
+                    action: 'set_status';
+                    status: 'confirmed' | 'cancelled' | 'fake';
+                }
+              | { action: 'flag_agent' }
+              | { action: 'assign_agent'; agent_id: number | null };
+      }
+);
+
+export type WhatsAppFlowBranch = 'true' | 'false' | null;
+
+export type WhatsAppFlowEdge = {
+    id: string;
+    source: string;
+    target: string;
+    sourceHandle?: WhatsAppFlowBranch;
+    /** Where flows saved before the canvas kept the branch. */
+    label?: WhatsAppFlowBranch;
+};
+
+export type WhatsAppFlow = {
+    nodes: WhatsAppFlowNode[];
+    edges: WhatsAppFlowEdge[];
+};
 
 export type WhatsAppAutomation = {
     id: number;
     name: string;
     trigger: WhatsAppAutomationTrigger;
-    template_id: number | null;
-    store_ids: number[] | null;
+    flow: WhatsAppFlow;
     is_active: boolean;
     sent_count: number;
+    created_at: string | null;
+};
+
+/** One traversal of a flow for one order. */
+export type WhatsAppAutomationRun = {
+    id: number;
+    order_id: number;
+    order_reference: string | null;
+    status: 'running' | 'waiting' | 'done' | 'dropped' | 'failed';
+    steps: {
+        at: string;
+        node: string;
+        type: string;
+        result: string;
+        detail: string | null;
+    }[];
     created_at: string | null;
 };
 

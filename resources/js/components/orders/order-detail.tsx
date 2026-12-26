@@ -56,11 +56,7 @@ import {
 import { formatMoroccoPhoneForWhatsApp } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 import type { AgentOption } from '@/pages/orders/columns';
-import type {
-    Order,
-    SamePhoneOrder,
-    WhatsAppMessageStatus,
-} from '@/types';
+import type { Order, SamePhoneOrder, WhatsAppMessageStatus } from '@/types';
 
 /** Mirrors App\Enums\WhatsAppMessageStatus, as the agent reads it. */
 const whatsappMessageStatusLabels: Record<WhatsAppMessageStatus, string> = {
@@ -417,6 +413,15 @@ export function OrderDetail({
                     >
                         <WhatsAppIcon className="size-3" />
                         {t('Edit requested')}
+                    </Badge>
+                )}
+                {order.whatsapp_agent_requested && (
+                    <Badge
+                        variant="outline"
+                        className="border-transparent bg-[#25D366]/15 font-semibold text-[#128C7E] dark:text-[#25D366]"
+                    >
+                        <WhatsAppIcon className="size-3" />
+                        {t('Call requested by automation')}
                     </Badge>
                 )}
 
@@ -785,7 +790,9 @@ export function OrderDetail({
                                     key={message.id}
                                     className={cn(
                                         'flex',
-                                        inbound ? 'justify-start' : 'justify-end',
+                                        inbound
+                                            ? 'justify-start'
+                                            : 'justify-end',
                                     )}
                                 >
                                     <div
@@ -797,7 +804,7 @@ export function OrderDetail({
                                         )}
                                     >
                                         {message.body ? (
-                                            <p className="whitespace-pre-wrap break-words">
+                                            <p className="break-words whitespace-pre-wrap">
                                                 {message.body}
                                             </p>
                                         ) : (
@@ -817,7 +824,9 @@ export function OrderDetail({
                                             )}
                                         >
                                             {message.created_at &&
-                                                formatDateTime(message.created_at)}
+                                                formatDateTime(
+                                                    message.created_at,
+                                                )}
                                             {!inbound &&
                                                 ` · ${t(whatsappMessageStatusLabels[message.status])}`}
                                             {message.status === 'failed' &&

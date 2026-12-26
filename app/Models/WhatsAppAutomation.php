@@ -12,8 +12,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * A "when X happens, send template Y" rule (PRD 13.6). The flow is stored
- * as a graph ({nodes, edges}) even for the Phase 1 linear form, so the
- * Phase 2 canvas opens the same rows. The `trigger` column duplicates the
+ * as a graph ({nodes, edges}) even for the linear quick form, so the
+ * canvas opens the same rows. The `trigger` column duplicates the
  * trigger node's type so the runner can select by it without parsing JSON.
  *
  * @property int $id
@@ -49,7 +49,7 @@ class WhatsAppAutomation extends Model
     }
 
     /**
-     * Build the linear graph the Phase 1 drawer form describes:
+     * Build the linear graph the quick form describes:
      * trigger → (optional store condition) → send template.
      *
      * @param  array<int, int>|null  $storeIds
@@ -68,7 +68,7 @@ class WhatsAppAutomation extends Model
             ]];
             $edges[] = ['id' => 'e-trigger-condition', 'source' => 'trigger', 'target' => 'condition'];
             $previous = 'condition';
-            $edges[] = ['id' => 'e-condition-action', 'source' => 'condition', 'target' => 'action', 'label' => 'true'];
+            $edges[] = ['id' => 'e-condition-action', 'source' => 'condition', 'target' => 'action', 'sourceHandle' => 'true'];
         } else {
             $edges[] = ['id' => 'e-trigger-action', 'source' => 'trigger', 'target' => 'action'];
         }
@@ -78,12 +78,25 @@ class WhatsAppAutomation extends Model
         return ['nodes' => $nodes, 'edges' => $edges];
     }
 
-    /** The template id of the first send_template action, if any. */
-    public function templateId(): ?int
+    /**
+     * @return array{id: string, type: string, data: array<string, mixed>}|null
+     */
+    public function node(string $id): ?array
     {
         foreach ($this->flow['nodes'] ?? [] as $node) {
-            if (($node['type'] ?? null) === 'action' && ($node['data']['action'] ?? null) === 'send_template') {
-                return isset($node['data']['template_id']) ? (int) $node['data']['template_id'] : null;
+            if (($node['id'] ?? null) === $id) {
+                return ['id' => $id, 'type' => (string) ($node['type'] ?? ''), 'data' => $node['data'] ?? []];
+            }
+        }
+
+        return null;
+    }
+
+    public function triggerNodeId(): ?string
+    {
+        foreach ($this->flow['nodes'] ?? [] as $node) {
+            if (($node['type'] ?? null) === 'trigger') {
+                return (string) $node['id'];
             }
         }
 
@@ -91,26 +104,36 @@ class WhatsAppAutomation extends Model
     }
 
     /**
-     * Store ids the first condition node restricts to; null when unrestricted.
-     *
-     * @return array<int, int>|null
+     * The step after this one; a condition has one per branch
+     * ('true' / 'false'). Flows saved before the canvas kept the branch
+     * in the edge's `label`.
      */
-    public function storeIds(): ?array
+    public function nextNodeId(string $id, ?string $branch = null): ?string
     {
-        foreach ($this->flow['nodes'] ?? [] as $node) {
-            if (($node['type'] ?? null) !== 'condition') {
-                continue;
-            }
-
-            foreach ($node['data']['groups'] ?? [] as $group) {
-                foreach ($group as $rule) {
-                    if (($rule['field'] ?? null) === 'store_id' && is_array($rule['value'] ?? null)) {
-                        return array_map('intval', $rule['value']);
-                    }
-                }
+        foreach ($this->flow['edges'] ?? [] as $edge) {
+            if (($edge['source'] ?? null) === $id && ($edge['sourceHandle'] ?? $edge['label'] ?? null) === $branch) {
+                return (string) $edge['target'];
             }
         }
 
         return null;
+    }
+
+    /**
+     * Every template the flow sends.
+     *
+     * @return array<int, int>
+     */
+    public function templateIds(): array
+    {
+        $ids = [];
+
+        foreach ($this->flow['nodes'] ?? [] as $node) {
+            if (($node['data']['action'] ?? null) === 'send_template' && isset($node['data']['template_id'])) {
+                $ids[] = (int) $node['data']['template_id'];
+            }
+        }
+
+        return array_values(array_unique($ids));
     }
 }

@@ -2,15 +2,21 @@
 
 namespace App\Http\Controllers\WhatsApp;
 
+use App\Enums\OrderSource;
+use App\Enums\UserRole;
 use App\Enums\WhatsAppAutomationTrigger;
 use App\Http\Controllers\Controller;
+use App\Models\EcommercePlatform;
 use App\Models\Store;
+use App\Models\User;
 use App\Models\WhatsAppAccount;
 use App\Models\WhatsAppAutomation;
+use App\Models\WhatsAppAutomationRun;
 use App\Models\WhatsAppTemplate;
 use App\Services\Operations\WhatsApp\WhatsAppAccountService;
 use App\Services\Operations\WhatsApp\WhatsAppTemplateService;
 use App\Services\Operations\WhatsApp\WhatsAppUsage;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
@@ -134,9 +140,98 @@ class WhatsAppController extends Controller
             'accounts' => $this->switcher($request),
             'templates' => $account ? $this->templatesFor($account) : collect(),
             'automations' => $account ? $this->automationsFor($account) : collect(),
-            'stores' => Store::where('business_id', $request->user()->business_id)->orderBy('name')->get(['id', 'name']),
-            'triggers' => collect(WhatsAppAutomationTrigger::cases())->map(fn ($t): array => ['value' => $t->value, 'label' => $t->label()]),
+            ...$this->flowOptions($request->user()->business_id),
         ]);
+    }
+
+    public function createAutomation(Request $request): Response|RedirectResponse
+    {
+        $account = $this->account($request);
+
+        return $account ? $this->builder($account, null) : to_route('whatsapp.index');
+    }
+
+    public function editAutomation(Request $request, WhatsAppAutomation $automation): Response
+    {
+        abort_unless($automation->business_id === $request->user()->business_id, 403);
+
+        return $this->builder($automation->account()->firstOrFail(), $automation);
+    }
+
+    /**
+     * The canvas (PRD 13.6), with everything its steps can pick from.
+     */
+    private function builder(WhatsAppAccount $account, ?WhatsAppAutomation $automation): Response
+    {
+        return Inertia::render('whatsapp/automation-builder', [
+            'account' => $this->accountPayload($account),
+            'automation' => $automation ? $this->automationPayload($automation) : null,
+            'templates' => $this->templatesFor($account),
+            'sample' => WhatsAppTemplateService::SAMPLE,
+            ...$this->flowOptions($account->business_id),
+            'runs' => fn () => $automation ? $this->runsFor($automation) : [],
+        ]);
+    }
+
+    /**
+     * The latest traversals, for the activity panel.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function runsFor(WhatsAppAutomation $automation): Collection
+    {
+        /** @var Collection<int, array<string, mixed>> $rows */
+        $rows = WhatsAppAutomationRun::where('automation_id', $automation->id)
+            ->with('order:id,reference')
+            ->latest('id')
+            ->limit(30)
+            ->get()
+            ->map(fn (WhatsAppAutomationRun $run): array => [
+                'id' => $run->id,
+                'order_id' => $run->order_id,
+                'order_reference' => $run->order?->reference,
+                'status' => $run->status,
+                'steps' => $run->steps,
+                'created_at' => $run->created_at?->toISOString(),
+            ]);
+
+        return $rows;
+    }
+
+    /**
+     * What flow steps refer to: the pickers' options, and the names the
+     * flows are worded with.
+     *
+     * @return array<string, mixed>
+     */
+    private function flowOptions(int $businessId): array
+    {
+        return [
+            'stores' => Store::where('business_id', $businessId)->orderBy('name')->get(['id', 'name']),
+            'agents' => User::where('business_id', $businessId)
+                ->where('role', UserRole::CONFIRMATION_AGENT)
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->map(fn (User $u): array => ['id' => $u->id, 'name' => $u->name]),
+            'sources' => EcommercePlatform::orderBy('name')->get(['slug', 'name'])
+                ->map(fn (EcommercePlatform $p): array => ['value' => $p->slug, 'label' => $p->name])
+                ->concat(array_map(fn (OrderSource $s): array => ['value' => $s->value, 'label' => $s->label()], OrderSource::cases()))
+                ->unique('value')
+                ->values(),
+            'triggers' => $this->triggers(),
+        ];
+    }
+
+    /**
+     * @return array<int, array{value: string, label: string, category: string}>
+     */
+    private function triggers(): array
+    {
+        return array_map(fn (WhatsAppAutomationTrigger $t): array => [
+            'value' => $t->value,
+            'label' => $t->label(),
+            'category' => $t->category(),
+        ], WhatsAppAutomationTrigger::cases());
     }
 
     /** Phase 3 (PRD 13.7): the page exists so the section reads complete; the wizard comes later. */
@@ -233,6 +328,8 @@ class WhatsAppController extends Controller
             'auto_confirmation_enabled' => $account->auto_confirmation_enabled,
             'confirmation_template_id' => $account->confirmation_template_id,
             'thank_you_template_id' => $account->thank_you_template_id,
+            'quiet_start' => $account->quiet_start,
+            'quiet_end' => $account->quiet_end,
             'last_synced_at' => $account->last_synced_at?->toISOString(),
             'created_at' => $account->created_at?->toISOString(),
         ];
@@ -253,18 +350,25 @@ class WhatsAppController extends Controller
     {
         /** @var Collection<int, array<string, mixed>> $rows */
         $rows = WhatsAppAutomation::where('whatsapp_account_id', $account->id)->orderBy('created_at')->get()
-            ->map(fn (WhatsAppAutomation $a): array => [
-                'id' => $a->id,
-                'name' => $a->name,
-                'trigger' => $a->trigger->value,
-                'template_id' => $a->templateId(),
-                'store_ids' => $a->storeIds(),
-                'is_active' => $a->is_active,
-                'sent_count' => $a->sent_count,
-                'created_at' => $a->created_at?->toISOString(),
-            ]);
+            ->map(fn (WhatsAppAutomation $a): array => $this->automationPayload($a));
 
         return $rows;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function automationPayload(WhatsAppAutomation $automation): array
+    {
+        return [
+            'id' => $automation->id,
+            'name' => $automation->name,
+            'trigger' => $automation->trigger->value,
+            'flow' => $automation->flow,
+            'is_active' => $automation->is_active,
+            'sent_count' => $automation->sent_count,
+            'created_at' => $automation->created_at?->toISOString(),
+        ];
     }
 
     /**
@@ -273,7 +377,7 @@ class WhatsAppController extends Controller
     private function usedTemplateIds(WhatsAppAccount $account): array
     {
         $ids = WhatsAppAutomation::where('whatsapp_account_id', $account->id)->get()
-            ->map(fn (WhatsAppAutomation $a): ?int => $a->templateId())
+            ->flatMap(fn (WhatsAppAutomation $a): array => $a->templateIds())
             ->push($account->confirmation_template_id, $account->thank_you_template_id)
             ->filter()
             ->unique()

@@ -4,9 +4,7 @@ use App\Enums\OrderConfirmationStatus;
 use App\Enums\WhatsAppMessageStatus;
 use App\Enums\WhatsAppTemplateStatus;
 use App\Models\OrderStatusEvent;
-use App\Models\WhatsAppAccount;
 use App\Models\WhatsAppMessage;
-use App\Models\WhatsAppTemplate;
 use App\Services\Operations\Orders\OrderService;
 use App\Services\Operations\WhatsApp\WhatsAppInboundHandler;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -20,39 +18,6 @@ beforeEach(function () {
     config()->set('services.whatsapp.verify_token', 'verify-me');
     Http::fake(['graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.out.'.uniqid()]]])]);
 });
-
-function waAccount(int $businessId, array $overrides = []): WhatsAppAccount
-{
-    return WhatsAppAccount::withoutGlobalScopes()->create([
-        'business_id' => $businessId,
-        'waba_id' => '111',
-        'phone_number_id' => '222',
-        'display_phone_number' => '+212 600-000000',
-        'access_token' => 'token',
-        'status' => 'active',
-        ...$overrides,
-    ]);
-}
-
-function waTemplate(WhatsAppAccount $account, array $overrides = []): WhatsAppTemplate
-{
-    return WhatsAppTemplate::withoutGlobalScopes()->create([
-        'business_id' => $account->business_id,
-        'whatsapp_account_id' => $account->id,
-        'name' => 'order_confirmation',
-        'language' => 'fr',
-        'category' => 'utility',
-        'body' => 'Bonjour {{customer_name}}, confirmez {{order_reference}} ?',
-        'buttons' => [
-            ['type' => 'quick_reply', 'text' => 'Confirmer', 'payload' => 'confirm'],
-            ['type' => 'quick_reply', 'text' => 'Modifier', 'payload' => 'edit'],
-            ['type' => 'quick_reply', 'text' => 'Annuler', 'payload' => 'cancel'],
-        ],
-        'status' => WhatsAppTemplateStatus::APPROVED,
-        'meta_template_id' => 'tpl-1',
-        ...$overrides,
-    ]);
-}
 
 function signedWebhook(array $payload): TestResponse
 {

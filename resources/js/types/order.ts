@@ -181,6 +181,7 @@ export type Order = {
     is_blacklist_flagged: boolean;
     /** The customer tapped "Edit" on WhatsApp and waits for a call. */
     whatsapp_edit_requested?: boolean;
+    whatsapp_agent_requested?: boolean;
     /** On the full detail: WhatsApp messages exchanged with the customer, oldest first. */
     whatsapp_messages?: import('./whatsapp').WhatsAppMessage[];
     is_test: boolean;

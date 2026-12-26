@@ -172,6 +172,8 @@ return [
         // Informational only (PRD 13.1): what a Moroccan utility
         // conversation costs the business at Meta, in USD.
         'utility_conversation_cost_usd' => (float) env('WHATSAPP_UTILITY_COST_USD', 0.04),
+        // The merchants' clock: "at 10:00" and quiet hours are read in it.
+        'timezone' => env('WHATSAPP_TIMEZONE', 'Africa/Casablanca'),
     ],
 
 ];

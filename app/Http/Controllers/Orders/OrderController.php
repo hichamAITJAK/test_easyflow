@@ -95,8 +95,9 @@ class OrderController extends Controller
 
         // A customer who tapped "Edit" on WhatsApp is waiting for a call:
         // their order leads the agent's queue (PRD 13.5), whatever the sort.
+        // Orders an automation handed to an agent come next.
         if ($user->role === UserRole::CONFIRMATION_AGENT) {
-            $query->orderByDesc('whatsapp_edit_requested');
+            $query->orderByDesc('whatsapp_edit_requested')->orderByDesc('whatsapp_agent_requested');
         }
 
         $query = $this->applySort($query, $request, self::SORTABLE, default: 'ordered_at');

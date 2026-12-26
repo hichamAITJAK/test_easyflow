@@ -31,11 +31,13 @@ use Illuminate\Support\Carbon;
  * @property bool $auto_confirmation_enabled
  * @property int|null $confirmation_template_id
  * @property int|null $thank_you_template_id
+ * @property string|null $quiet_start
+ * @property string|null $quiet_end
  * @property Carbon|null $last_synced_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['business_id', 'waba_id', 'phone_number_id', 'display_phone_number', 'verified_name', 'access_token', 'status', 'quality_rating', 'messaging_tier', 'is_default', 'auto_confirmation_enabled', 'confirmation_template_id', 'thank_you_template_id', 'last_synced_at'])]
+#[Fillable(['business_id', 'waba_id', 'phone_number_id', 'display_phone_number', 'verified_name', 'access_token', 'status', 'quality_rating', 'messaging_tier', 'is_default', 'auto_confirmation_enabled', 'confirmation_template_id', 'thank_you_template_id', 'quiet_start', 'quiet_end', 'last_synced_at'])]
 #[Hidden(['access_token'])]
 #[ScopedBy([BusinessScope::class])]
 class WhatsAppAccount extends Model

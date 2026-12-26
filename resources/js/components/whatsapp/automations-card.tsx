@@ -1,5 +1,5 @@
-import { router } from '@inertiajs/react';
-import { MoreHorizontal, Plus, Workflow } from 'lucide-react';
+import { Link, router } from '@inertiajs/react';
+import { MoreHorizontal, Workflow } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -25,60 +25,46 @@ import {
 } from '@/components/ui/empty';
 import { Switch } from '@/components/ui/switch';
 import { AutomationSheet } from '@/components/whatsapp/automation-sheet';
+import { NewAutomationDialog } from '@/components/whatsapp/flow/new-automation-dialog';
 import { useTranslation } from '@/hooks/use-translation';
+import { flowSentence, unapprovedTemplate } from '@/lib/whatsapp-flow';
+import type { FlowContext } from '@/lib/whatsapp-flow';
 import {
     destroy as destroyAutomation,
+    edit as editAutomation,
     toggle as toggleAutomation,
 } from '@/routes/whatsapp/automations';
 import type {
     WhatsAppAutomation,
-    WhatsAppAutomationTrigger,
     WhatsAppTemplate,
+    WhatsAppTriggerOption,
 } from '@/types';
 
 /**
- * Automations (UC-W4, Phase 1): each flow reads as a sentence with its
+ * Automations (UC-W4): each flow reads as a sentence with its
  * sent count and an on/off switch, as the PRD asks.
  */
 export function AutomationsCard({
     automations,
     templates,
     stores,
+    agents,
+    sources,
     triggers,
     accountId,
 }: {
     automations: WhatsAppAutomation[];
     templates: WhatsAppTemplate[];
     stores: { id: number; name: string }[];
-    triggers: { value: WhatsAppAutomationTrigger; label: string }[];
+    agents: { id: number; name: string }[];
+    sources: { value: string; label: string }[];
+    triggers: WhatsAppTriggerOption[];
     /** The number new automations are created on. */
     accountId: number;
 }) {
     const { t } = useTranslation();
-    const [open, setOpen] = useState(false);
-    const [editing, setEditing] = useState<WhatsAppAutomation | null>(null);
-
-    const edit = (automation: WhatsAppAutomation | null) => {
-        setEditing(automation);
-        setOpen(true);
-    };
-
-    const sentence = (a: WhatsAppAutomation) => {
-        const trigger =
-            triggers.find((tr) => tr.value === a.trigger)?.label ?? a.trigger;
-        const template = templates.find((tpl) => tpl.id === a.template_id);
-        const storeNames = (a.store_ids ?? [])
-            .map((id) => stores.find((s) => s.id === id)?.name)
-            .filter(Boolean);
-
-        return {
-            when: t(trigger),
-            where:
-                storeNames.length > 0 ? storeNames.join(', ') : t('all stores'),
-            send: template?.name ?? t('a deleted template'),
-            broken: !template || template.status !== 'approved',
-        };
-    };
+    const [quickForm, setQuickForm] = useState(false);
+    const ctx: FlowContext = { triggers, templates, stores, agents, sources };
 
     return (
         <Card>
@@ -95,10 +81,10 @@ export function AutomationsCard({
                             )}
                         </CardDescription>
                     </div>
-                    <Button type="button" size="sm" onClick={() => edit(null)}>
-                        <Plus className="size-4" />
-                        {t('New automation')}
-                    </Button>
+                    <NewAutomationDialog
+                        accountId={accountId}
+                        onQuickForm={() => setQuickForm(true)}
+                    />
                 </div>
             </CardHeader>
             <CardContent className="p-0">
@@ -119,12 +105,14 @@ export function AutomationsCard({
                 ) : (
                     <ul className="divide-y">
                         {automations.map((automation) => {
-                            const s = sentence(automation);
+                            const broken = automation.flow.nodes.some((node) =>
+                                unapprovedTemplate(node, templates),
+                            );
 
                             return (
                                 <li
                                     key={automation.id}
-                                    className="flex items-center gap-4 px-6 py-4"
+                                    className="flex items-center gap-4 px-4 py-4"
                                 >
                                     <Switch
                                         checked={automation.is_active}
@@ -141,31 +129,26 @@ export function AutomationsCard({
                                         })}
                                     />
                                     <div className="min-w-0 flex-1">
-                                        <button
-                                            type="button"
-                                            className="block truncate text-left text-sm font-semibold hover:underline"
-                                            onClick={() => edit(automation)}
+                                        <Link
+                                            href={editAutomation(automation.id)}
+                                            className="block truncate text-sm font-semibold hover:underline"
                                         >
                                             {automation.name}
-                                        </button>
+                                        </Link>
                                         <p className="text-sm text-muted-foreground">
-                                            {t(
-                                                'When :when, for :where, send :send',
-                                                {
-                                                    when: s.when.toLowerCase(),
-                                                    where: s.where,
-                                                    send: s.send,
-                                                },
+                                            {flowSentence(
+                                                automation.flow,
+                                                ctx,
+                                                t,
                                             )}
-                                            {s.broken &&
-                                                automation.is_active && (
-                                                    <span className="text-destructive">
-                                                        {' · '}
-                                                        {t(
-                                                            'template not approved, nothing is sent',
-                                                        )}
-                                                    </span>
-                                                )}
+                                            {broken && automation.is_active && (
+                                                <span className="text-destructive">
+                                                    {' · '}
+                                                    {t(
+                                                        'a template is not approved, it is not sent',
+                                                    )}
+                                                </span>
+                                            )}
                                         </p>
                                     </div>
                                     <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
@@ -185,12 +168,14 @@ export function AutomationsCard({
                                             </Button>
                                         </DropdownMenuTrigger>
                                         <DropdownMenuContent align="end">
-                                            <DropdownMenuItem
-                                                onSelect={() =>
-                                                    edit(automation)
-                                                }
-                                            >
-                                                {t('Edit')}
+                                            <DropdownMenuItem asChild>
+                                                <Link
+                                                    href={editAutomation(
+                                                        automation.id,
+                                                    )}
+                                                >
+                                                    {t('Edit')}
+                                                </Link>
                                             </DropdownMenuItem>
                                             <DropdownMenuSeparator />
                                             <DropdownMenuItem
@@ -218,9 +203,8 @@ export function AutomationsCard({
             </CardContent>
 
             <AutomationSheet
-                open={open}
-                onOpenChange={setOpen}
-                automation={editing}
+                open={quickForm}
+                onOpenChange={setQuickForm}
                 templates={templates}
                 stores={stores}
                 triggers={triggers}

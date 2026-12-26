@@ -8,6 +8,12 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
+// WhatsApp automations whose wait is over. Before the queue drain, so a
+// step due this minute is also sent this minute.
+Schedule::command('whatsapp:run-due-steps')
+    ->everyMinute()
+    ->withoutOverlapping();
+
 // Drains the queue and exits instead of running as a daemon, so it's safe
 // on hosts (e.g. shared hosting) where a long-lived `queue:work` process
 // isn't allowed — cron just needs to hit `schedule:run` every minute.

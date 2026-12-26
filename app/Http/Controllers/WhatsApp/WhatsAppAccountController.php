@@ -109,6 +109,25 @@ class WhatsAppAccountController extends Controller
         return back();
     }
 
+    /**
+     * When automations hold their messages; both null turns it off.
+     */
+    public function quietHours(Request $request, WhatsAppAccount $account): RedirectResponse
+    {
+        abort_unless($account->business_id === $request->user()->business_id, 403);
+
+        $data = $request->validate([
+            'quiet_start' => ['present', 'nullable', 'required_with:quiet_end', 'date_format:H:i'],
+            'quiet_end' => ['present', 'nullable', 'required_with:quiet_start', 'date_format:H:i', 'different:quiet_start'],
+        ]);
+
+        $account->update($data);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Quiet hours saved.')]);
+
+        return back();
+    }
+
     public function refresh(Request $request, WhatsAppAccount $account): RedirectResponse
     {
         abort_unless($account->business_id === $request->user()->business_id, 403);

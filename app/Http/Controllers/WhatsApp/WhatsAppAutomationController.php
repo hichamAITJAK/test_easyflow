@@ -4,16 +4,18 @@ namespace App\Http\Controllers\WhatsApp;
 
 use App\Enums\WhatsAppAutomationTrigger;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\WhatsApp\SaveAutomationFlowRequest;
 use App\Http\Requests\WhatsApp\StoreAutomationRequest;
 use App\Models\WhatsAppAccount;
 use App\Models\WhatsAppAutomation;
+use App\Services\Operations\WhatsApp\WhatsAppFlowValidator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 /**
- * Drawer-form automations (PRD 13.6, Phase 1): trigger → optional store
- * filter → send template, stored as the graph the Phase 2 canvas reads.
+ * Automations (PRD 13.6): a quick form for "when X, send Y", and the
+ * canvas for everything else. Both write the same graph.
  */
 class WhatsAppAutomationController extends Controller
 {
@@ -41,23 +43,48 @@ class WhatsAppAutomationController extends Controller
         return back();
     }
 
-    public function update(StoreAutomationRequest $request, WhatsAppAutomation $automation): RedirectResponse
+    /**
+     * A new flow from the canvas.
+     */
+    public function storeFlow(SaveAutomationFlowRequest $request, WhatsAppFlowValidator $validator): RedirectResponse
+    {
+        $account = WhatsAppAccount::where('business_id', $request->user()->business_id)
+            ->findOrFail($request->integer('whatsapp_account_id'));
+
+        $automation = new WhatsAppAutomation(['business_id' => $account->business_id, 'whatsapp_account_id' => $account->id]);
+        $this->saveFlow($automation, $request, $validator, $account);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Automation created.')]);
+
+        return to_route('whatsapp.automations.edit', $automation);
+    }
+
+    /**
+     * Orders already waiting in this flow continue from their step in the
+     * new version, or are dropped if that step is gone.
+     */
+    public function updateFlow(SaveAutomationFlowRequest $request, WhatsAppAutomation $automation, WhatsAppFlowValidator $validator): RedirectResponse
     {
         abort_unless($automation->business_id === $request->user()->business_id, 403);
 
-        $data = $request->validated();
-        $trigger = WhatsAppAutomationTrigger::from($data['trigger']);
-
-        $automation->update([
-            'name' => trim($data['name']),
-            'trigger' => $trigger,
-            'flow' => WhatsAppAutomation::linearFlow($trigger, (int) $data['template_id'], $data['store_ids'] ?? null),
-            'is_active' => $data['is_active'] ?? $automation->is_active,
-        ]);
+        $this->saveFlow($automation, $request, $validator, $automation->account()->firstOrFail());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Automation updated.')]);
 
         return back();
+    }
+
+    private function saveFlow(WhatsAppAutomation $automation, SaveAutomationFlowRequest $request, WhatsAppFlowValidator $validator, WhatsAppAccount $account): void
+    {
+        $flow = $validator->validate((array) $request->input('flow'), $account);
+        $trigger = collect($flow['nodes'])->firstWhere('type', 'trigger');
+
+        $automation->fill([
+            'name' => trim((string) $request->validated('name')),
+            'trigger' => WhatsAppAutomationTrigger::from($trigger['data']['trigger']),
+            'flow' => $flow,
+            'is_active' => $request->boolean('is_active'),
+        ])->save();
     }
 
     public function toggle(Request $request, WhatsAppAutomation $automation): RedirectResponse

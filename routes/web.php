@@ -194,6 +194,8 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
             Route::get('/numbers/{account}', [WhatsAppController::class, 'show'])->name('numbers.show');
             Route::get('/templates', [WhatsAppController::class, 'templates'])->name('templates.index');
             Route::get('/automations', [WhatsAppController::class, 'automations'])->name('automations.index');
+            Route::get('/automations/new', [WhatsAppController::class, 'createAutomation'])->name('automations.create');
+            Route::get('/automations/{automation}/edit', [WhatsAppController::class, 'editAutomation'])->name('automations.edit');
             Route::get('/campaigns', [WhatsAppController::class, 'campaigns'])->name('campaigns.index');
             Route::get('/usage', [WhatsAppController::class, 'usage'])->name('usage.index');
 
@@ -202,6 +204,7 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
             Route::post('/accounts/{account}/refresh', [WhatsAppAccountController::class, 'refresh'])->name('accounts.refresh');
             Route::post('/accounts/{account}/default', [WhatsAppAccountController::class, 'makeDefault'])->name('accounts.default');
             Route::put('/accounts/{account}/stores', [WhatsAppAccountController::class, 'assignStores'])->name('accounts.stores');
+            Route::put('/accounts/{account}/quiet-hours', [WhatsAppAccountController::class, 'quietHours'])->name('accounts.quiet-hours');
             Route::delete('/accounts/{account}', [WhatsAppAccountController::class, 'destroy'])->name('accounts.destroy');
 
             Route::post('/templates', [WhatsAppTemplateController::class, 'store'])->name('templates.store');
@@ -211,7 +214,8 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
             Route::delete('/templates/{template}', [WhatsAppTemplateController::class, 'destroy'])->name('templates.destroy');
 
             Route::post('/automations', [WhatsAppAutomationController::class, 'store'])->name('automations.store');
-            Route::patch('/automations/{automation}', [WhatsAppAutomationController::class, 'update'])->name('automations.update');
+            Route::post('/automations/flow', [WhatsAppAutomationController::class, 'storeFlow'])->name('automations.flow.store');
+            Route::put('/automations/{automation}/flow', [WhatsAppAutomationController::class, 'updateFlow'])->name('automations.flow.update');
             Route::post('/automations/{automation}/toggle', [WhatsAppAutomationController::class, 'toggle'])->name('automations.toggle');
             Route::delete('/automations/{automation}', [WhatsAppAutomationController::class, 'destroy'])->name('automations.destroy');
         });

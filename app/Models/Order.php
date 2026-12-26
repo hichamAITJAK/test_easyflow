@@ -46,6 +46,7 @@ use Illuminate\Support\Carbon;
  * @property bool $is_duplicate_flagged
  * @property bool $is_blacklist_flagged
  * @property bool $whatsapp_edit_requested
+ * @property bool $whatsapp_agent_requested
  * @property bool $is_test
  * @property int|null $delivery_account_id
  * @property string|null $courier_tracking_number
@@ -67,7 +68,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
  */
-#[Fillable(['reference', 'business_id', 'store_id', 'external_order_id', 'source_platform', 'assigned_agent_id', 'customer_name', 'customer_phone', 'customer_phone_hash', 'customer_phone_secondary', 'customer_address', 'customer_city', 'preferred_delivery_time', 'callback_at', 'customer_ip_address', 'total_amount', 'upsell_amount', 'delivery_cost', 'returned_cost', 'refused_cost', 'confirmation_status', 'delivery_status', 'is_delivery_active', 'cancellation_reason_code', 'return_reason_code', 'notes', 'is_duplicate_flagged', 'is_blacklist_flagged', 'whatsapp_edit_requested', 'is_test', 'delivery_account_id', 'delivery_guy_id', 'delivery_cash_settlement_id', 'courier_tracking_number', 'courier_slug', 'delivery_driver_name', 'delivery_driver_phone', 'shipped_at', 'parcel_note', 'parcel_nature', 'parcel_open', 'parcel_fragile', 'parcel_replace', 'parcel_products', 'ready_for_pickup_at', 'return_received_at', 'ordered_at', 'raw_payload'])]
+#[Fillable(['reference', 'business_id', 'store_id', 'external_order_id', 'source_platform', 'assigned_agent_id', 'customer_name', 'customer_phone', 'customer_phone_hash', 'customer_phone_secondary', 'customer_address', 'customer_city', 'preferred_delivery_time', 'callback_at', 'customer_ip_address', 'total_amount', 'upsell_amount', 'delivery_cost', 'returned_cost', 'refused_cost', 'confirmation_status', 'delivery_status', 'is_delivery_active', 'cancellation_reason_code', 'return_reason_code', 'notes', 'is_duplicate_flagged', 'is_blacklist_flagged', 'whatsapp_edit_requested', 'whatsapp_agent_requested', 'is_test', 'delivery_account_id', 'delivery_guy_id', 'delivery_cash_settlement_id', 'courier_tracking_number', 'courier_slug', 'delivery_driver_name', 'delivery_driver_phone', 'shipped_at', 'parcel_note', 'parcel_nature', 'parcel_open', 'parcel_fragile', 'parcel_replace', 'parcel_products', 'ready_for_pickup_at', 'return_received_at', 'ordered_at', 'raw_payload'])]
 #[Hidden(['customer_name', 'customer_phone', 'customer_phone_secondary', 'customer_address', 'raw_payload'])]
 #[ScopedBy([BusinessScope::class])]
 class Order extends Model
@@ -96,6 +97,7 @@ class Order extends Model
             'is_duplicate_flagged' => 'boolean',
             'is_blacklist_flagged' => 'boolean',
             'whatsapp_edit_requested' => 'boolean',
+            'whatsapp_agent_requested' => 'boolean',
             'is_test' => 'boolean',
             'shipped_at' => 'datetime',
             'parcel_open' => 'boolean',

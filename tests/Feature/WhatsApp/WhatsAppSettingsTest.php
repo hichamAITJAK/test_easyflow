@@ -135,8 +135,8 @@ test('auto-confirmation settings and automations are saved for the own business 
 
     $automation = WhatsAppAutomation::withoutGlobalScopes()->first();
     expect($automation->trigger->value)->toBe('delivered')
-        ->and($automation->templateId())->toBe($template->id)
-        ->and($automation->storeIds())->toBe([$store->id])
+        ->and($automation->templateIds())->toBe([$template->id])
+        ->and($automation->flow['nodes'][1]['data']['groups'][0][0]['value'])->toBe([$store->id])
         ->and($automation->flow['nodes'])->toHaveCount(3);
 
     $this->actingAs($user)->post(route('whatsapp.automations.toggle', $automation))->assertRedirect();
