@@ -1,0 +1,1 @@
+function e(e){let t=e.replace(/\D/g,``);if(t===``)return null;let n=t;return n.startsWith(`00212`)?n=n.slice(5):n.startsWith(`212`)?n=n.slice(3):n.startsWith(`0`)&&(n=n.slice(1)),n.length===9?`212`+n:null}export{e as t};

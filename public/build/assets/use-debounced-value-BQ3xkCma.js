@@ -1,0 +1,1 @@
+import{a as e,s as t,u as n}from"./utils-Bz38dxTL.js";var r=e(),i=n(t(),1);function a(e,t){let n=(0,r.c)(4),[a,o]=(0,i.useState)(e),s,c;return n[0]!==t||n[1]!==e?(s=()=>{let n=setTimeout(()=>o(e),t);return()=>clearTimeout(n)},c=[e,t],n[0]=t,n[1]=e,n[2]=s,n[3]=c):(s=n[2],c=n[3]),(0,i.useEffect)(s,c),a}export{a as t};
