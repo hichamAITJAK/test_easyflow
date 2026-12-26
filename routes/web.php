@@ -190,6 +190,8 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
         // page per concern behind a shared sub-navigation.
         Route::prefix('whatsapp')->name('whatsapp.')->group(function () {
             Route::get('/', [WhatsAppController::class, 'numbers'])->name('index');
+            Route::get('/link', [WhatsAppController::class, 'link'])->name('link');
+            Route::get('/numbers/{account}', [WhatsAppController::class, 'show'])->name('numbers.show');
             Route::get('/templates', [WhatsAppController::class, 'templates'])->name('templates.index');
             Route::get('/automations', [WhatsAppController::class, 'automations'])->name('automations.index');
             Route::get('/campaigns', [WhatsAppController::class, 'campaigns'])->name('campaigns.index');

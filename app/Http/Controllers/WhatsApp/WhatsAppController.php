@@ -29,27 +29,86 @@ class WhatsAppController extends Controller
         private readonly WhatsAppUsage $usage,
     ) {}
 
+    /**
+     * The list of linked numbers. Each row carries just enough to compare
+     * them; the manage page holds the rest.
+     */
     public function numbers(Request $request): Response
     {
         $accounts = $this->accounts($request);
-        $account = $this->account($request);
+        $templateCounts = WhatsAppTemplate::where('business_id', $request->user()->business_id)
+            ->toBase()
+            ->selectRaw('whatsapp_account_id, sum(case when status = ? then 1 else 0 end) as approved, count(*) as total', ['approved'])
+            ->groupBy('whatsapp_account_id')
+            ->get()
+            ->keyBy('whatsapp_account_id');
+        $automationCounts = WhatsAppAutomation::where('business_id', $request->user()->business_id)
+            ->where('is_active', true)
+            ->toBase()
+            ->selectRaw('whatsapp_account_id, count(*) as aggregate')
+            ->groupBy('whatsapp_account_id')
+            ->pluck('aggregate', 'whatsapp_account_id');
 
         return Inertia::render('whatsapp/numbers', [
-            'account' => $this->accountPayload($account),
+            'account' => $this->accountPayload($this->account($request)),
             'accounts' => $accounts->map(fn (WhatsAppAccount $a): array => [
                 ...$this->accountPayload($a) ?? [],
-                'store_ids' => $a->stores->pluck('id')->all(),
-                'templates' => $this->templatesFor($a),
-                'automations' => $this->automationsFor($a),
+                'stores' => $a->stores->map(fn (Store $s): array => ['id' => $s->id, 'name' => $s->name])->values(),
+                'templates_approved' => (int) ($templateCounts[$a->id]->approved ?? 0),
+                'templates_total' => (int) ($templateCounts[$a->id]->total ?? 0),
+                'automations_active' => (int) ($automationCounts[$a->id] ?? 0),
             ]),
-            'stores' => Store::where('business_id', $request->user()->business_id)->orderBy('name')->get(['id', 'name']),
-            'signup' => [
-                'app_id' => config('services.whatsapp.app_id'),
-                'config_id' => config('services.whatsapp.config_id'),
-                'api_version' => config('services.whatsapp.api_version'),
-                'webhook_url' => route('webhooks.whatsapp.receive'),
-            ],
         ]);
+    }
+
+    /**
+     * Link a (new) number: Embedded Signup or a pasted token.
+     */
+    public function link(Request $request): Response
+    {
+        return Inertia::render('whatsapp/link', [
+            'account' => $this->accountPayload($this->account($request)),
+            'accounts' => $this->switcher($request),
+            'signup' => $this->signup(),
+        ]);
+    }
+
+    /**
+     * Manage one number: health, stores, auto-confirmation, and what it
+     * sends. Scoped by the global business scope on the binding.
+     */
+    public function show(Request $request, WhatsAppAccount $account): Response
+    {
+        abort_unless($account->business_id === $request->user()->business_id, 403);
+
+        if ($account->last_synced_at === null || $account->last_synced_at->lt(now()->subHour())) {
+            $account = $this->accounts->refresh($account);
+        }
+
+        $account->load('stores:id,name');
+
+        return Inertia::render('whatsapp/number', [
+            'account' => $this->accountPayload($account),
+            'accounts' => $this->switcher($request),
+            'storeIds' => $account->stores->pluck('id')->all(),
+            'stores' => Store::where('business_id', $request->user()->business_id)->orderBy('name')->get(['id', 'name']),
+            'templates' => $this->templatesFor($account),
+            'automations' => $this->automationsFor($account),
+            'signup' => $this->signup(),
+        ]);
+    }
+
+    /**
+     * @return array{app_id: mixed, config_id: mixed, api_version: mixed, webhook_url: string}
+     */
+    private function signup(): array
+    {
+        return [
+            'app_id' => config('services.whatsapp.app_id'),
+            'config_id' => config('services.whatsapp.config_id'),
+            'api_version' => config('services.whatsapp.api_version'),
+            'webhook_url' => route('webhooks.whatsapp.receive'),
+        ];
     }
 
     public function templates(Request $request): Response

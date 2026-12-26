@@ -56,7 +56,7 @@ class WhatsAppAccountController extends Controller
             'message' => __('WhatsApp number :number linked.', ['number' => $account->display_phone_number ?? '']),
         ]);
 
-        return back();
+        return to_route('whatsapp.numbers.show', $account);
     }
 
     /**
@@ -126,6 +126,6 @@ class WhatsAppAccountController extends Controller
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('WhatsApp number unlinked.')]);
 
-        return back();
+        return to_route('whatsapp.index');
     }
 }

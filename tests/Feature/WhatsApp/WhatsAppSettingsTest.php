@@ -19,7 +19,11 @@ test('the whatsapp section is for managers only', function () {
         ->assertInertia(fn ($page) => $page
             ->component('whatsapp/numbers')
             ->where('account', null)
-            ->has('signup'));
+            ->has('accounts', 0));
+
+    $this->actingAs(makeBusinessUser())->get(route('whatsapp.link'))->assertInertia(fn ($page) => $page
+        ->component('whatsapp/link')
+        ->has('signup'));
 
     $this->actingAs(makeBusinessUser(['role' => UserRole::CONFIRMATION_AGENT]))
         ->get(route('whatsapp.index'))
@@ -43,7 +47,7 @@ test('linking a number stores the token, subscribes, registers and seeds templat
 
     $this->actingAs($user)
         ->post(route('whatsapp.accounts.store'), ['code' => 'one-time', 'waba_id' => '111', 'phone_number_id' => '222'])
-        ->assertRedirect();
+        ->assertRedirect(route('whatsapp.numbers.show', WhatsAppAccount::withoutGlobalScopes()->first()));
 
     $account = WhatsAppAccount::withoutGlobalScopes()->where('business_id', $user->business_id)->first();
     expect($account)->not->toBeNull()
@@ -189,6 +193,8 @@ test('a second number is not default, stores move between numbers, and the defau
     expect($second->fresh()->is_default)->toBeTrue()->and($first->fresh()->is_default)->toBeFalse();
 
     $this->actingAs($user)->get(route('whatsapp.index'))->assertInertia(fn ($page) => $page->has('accounts', 2)->where('accounts.0.id', $second->id));
+    $this->actingAs($user)->get(route('whatsapp.numbers.show', $second))->assertInertia(fn ($page) => $page->component('whatsapp/number')->where('storeIds', [$store->id]));
+    $this->actingAs(makeBusinessUser())->get(route('whatsapp.numbers.show', $second))->assertNotFound();
 
     $this->actingAs($user)->delete(route('whatsapp.accounts.destroy', $second))->assertRedirect();
     expect($first->fresh()->is_default)->toBeTrue()

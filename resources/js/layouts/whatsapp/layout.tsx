@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import type { PropsWithChildren } from 'react';
+import type { PropsWithChildren, ReactNode } from 'react';
 import Heading from '@/components/heading';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -35,14 +35,17 @@ const tabs: (NavItem & { soon?: boolean; needsNumber?: boolean })[] = [
 export default function WhatsAppLayout({
     account,
     accounts = [],
+    actions,
     children,
 }: PropsWithChildren<{
     account: WhatsAppAccount | null;
     /** Every linked number, for the switcher shown once there are two. */
     accounts?: WhatsAppAccountSummary[];
+    /** The page's own primary action, top right. */
+    actions?: ReactNode;
 }>) {
     const { t } = useTranslation();
-    const { isCurrentUrl, isCurrentOrParentUrl } = useCurrentUrl();
+    const { isCurrentOrParentUrl } = useCurrentUrl();
 
     // Switching numbers keeps the current tab: only ?account= changes.
     const switchTo = (id: string) => {
@@ -55,11 +58,15 @@ export default function WhatsAppLayout({
         router.get(url.pathname + url.search, {}, { preserveScroll: true });
     };
 
-    const onNumbersTab = isCurrentUrl(numbersIndex());
+    // Numbers sits at the section root, so a prefix match would light it up
+    // everywhere: it owns whatever no other tab claims (link, manage).
+    const onNumbersTab = !tabs
+        .slice(1)
+        .some((tab) => isCurrentOrParentUrl(tab.href));
 
     const isActive = (href: NavItem['href']) =>
         toUrl(href) === toUrl(numbersIndex())
-            ? isCurrentUrl(href)
+            ? onNumbersTab
             : isCurrentOrParentUrl(href);
 
     return (
@@ -72,54 +79,60 @@ export default function WhatsAppLayout({
                     )}
                     className="mb-0"
                 />
-                {account && accounts.length > 1 && !onNumbersTab ? (
-                    <Select value={String(account.id)} onValueChange={switchTo}>
-                        <SelectTrigger
-                            className="w-64"
-                            aria-label={t('Number')}
+                <div className="flex items-center gap-3">
+                    {actions}
+                    {account && accounts.length > 1 && !onNumbersTab ? (
+                        <Select
+                            value={String(account.id)}
+                            onValueChange={switchTo}
                         >
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {accounts.map((a) => (
-                                <SelectItem key={a.id} value={String(a.id)}>
-                                    <span className="tabular-nums">
-                                        {a.display_phone_number}
-                                    </span>
-                                    {a.verified_name && (
-                                        <span className="text-muted-foreground">
-                                            {' '}
-                                            · {a.verified_name}
+                            <SelectTrigger
+                                className="w-64"
+                                aria-label={t('Number')}
+                            >
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {accounts.map((a) => (
+                                    <SelectItem key={a.id} value={String(a.id)}>
+                                        <span className="tabular-nums">
+                                            {a.display_phone_number}
                                         </span>
-                                    )}
-                                    {a.is_default && (
-                                        <span className="text-muted-foreground">
-                                            {' '}
-                                            ({t('default')})
-                                        </span>
-                                    )}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                ) : (
-                    account?.display_phone_number &&
-                    !onNumbersTab && (
-                        <div className="text-right text-sm">
-                            <p className="font-medium tabular-nums">
-                                {account.display_phone_number}
-                            </p>
-                            <p className="text-muted-foreground">
-                                {account.verified_name}
-                            </p>
-                        </div>
-                    )
-                )}
+                                        {a.verified_name && (
+                                            <span className="text-muted-foreground">
+                                                {' '}
+                                                · {a.verified_name}
+                                            </span>
+                                        )}
+                                        {a.is_default && (
+                                            <span className="text-muted-foreground">
+                                                {' '}
+                                                ({t('default')})
+                                            </span>
+                                        )}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    ) : (
+                        account?.display_phone_number &&
+                        !onNumbersTab && (
+                            <div className="text-right text-sm">
+                                <p className="font-medium tabular-nums">
+                                    {account.display_phone_number}
+                                </p>
+                                <p className="text-muted-foreground">
+                                    {account.verified_name}
+                                </p>
+                            </div>
+                        )
+                    )}
+                </div>
             </div>
 
             <nav
                 aria-label={t('WhatsApp')}
-                className="-mb-px flex gap-1 overflow-x-auto border-b"
+                className="flex gap-1 overflow-x-auto border-b"
             >
                 {tabs.map((tab) => {
                     const active = isActive(tab.href);

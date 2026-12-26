@@ -48,11 +48,12 @@ export type WhatsAppAccount = {
     created_at: string | null;
 };
 
-/** A linked number as the Numbers page lists it, with what hangs off it. */
-export type WhatsAppNumber = WhatsAppAccount & {
-    store_ids: number[];
-    templates: WhatsAppTemplate[];
-    automations: WhatsAppAutomation[];
+/** A linked number as the Numbers list shows it. */
+export type WhatsAppNumberRow = WhatsAppAccount & {
+    stores: { id: number; name: string }[];
+    templates_approved: number;
+    templates_total: number;
+    automations_active: number;
 };
 
 /** A number in the section's switcher. */
