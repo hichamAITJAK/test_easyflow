@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
@@ -66,6 +67,17 @@ class Store extends Model
     public function products(): HasMany
     {
         return $this->hasMany(Product::class);
+    }
+
+    /**
+     * The WhatsApp number this store sends from, when one is assigned
+     * (one row at most: store_id is unique on the pivot).
+     *
+     * @return BelongsToMany<WhatsAppAccount, $this>
+     */
+    public function whatsappAccounts(): BelongsToMany
+    {
+        return $this->belongsToMany(WhatsAppAccount::class, 'store_whatsapp_account', 'store_id', 'whatsapp_account_id')->withTimestamps();
     }
 
     /** @return HasMany<Order, $this> */

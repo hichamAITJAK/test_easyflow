@@ -1,7 +1,14 @@
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import type { PropsWithChildren } from 'react';
 import Heading from '@/components/heading';
 import { Badge } from '@/components/ui/badge';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn, toUrl } from '@/lib/utils';
@@ -10,7 +17,7 @@ import { index as automationsIndex } from '@/routes/whatsapp/automations';
 import { index as campaignsIndex } from '@/routes/whatsapp/campaigns';
 import { index as templatesIndex } from '@/routes/whatsapp/templates';
 import { index as usageIndex } from '@/routes/whatsapp/usage';
-import type { NavItem, WhatsAppAccount } from '@/types';
+import type { NavItem, WhatsAppAccount, WhatsAppAccountSummary } from '@/types';
 
 const tabs: (NavItem & { soon?: boolean; needsNumber?: boolean })[] = [
     { title: 'Numbers', href: numbersIndex() },
@@ -27,10 +34,28 @@ const tabs: (NavItem & { soon?: boolean; needsNumber?: boolean })[] = [
  */
 export default function WhatsAppLayout({
     account,
+    accounts = [],
     children,
-}: PropsWithChildren<{ account: WhatsAppAccount | null }>) {
+}: PropsWithChildren<{
+    account: WhatsAppAccount | null;
+    /** Every linked number, for the switcher shown once there are two. */
+    accounts?: WhatsAppAccountSummary[];
+}>) {
     const { t } = useTranslation();
     const { isCurrentUrl, isCurrentOrParentUrl } = useCurrentUrl();
+
+    // Switching numbers keeps the current tab: only ?account= changes.
+    const switchTo = (id: string) => {
+        if (typeof window === 'undefined') {
+            return;
+        }
+
+        const url = new URL(window.location.href);
+        url.searchParams.set('account', id);
+        router.get(url.pathname + url.search, {}, { preserveScroll: true });
+    };
+
+    const onNumbersTab = isCurrentUrl(numbersIndex());
 
     const isActive = (href: NavItem['href']) =>
         toUrl(href) === toUrl(numbersIndex())
@@ -47,15 +72,48 @@ export default function WhatsAppLayout({
                     )}
                     className="mb-0"
                 />
-                {account?.display_phone_number && (
-                    <div className="text-right text-sm">
-                        <p className="font-medium tabular-nums">
-                            {account.display_phone_number}
-                        </p>
-                        <p className="text-muted-foreground">
-                            {account.verified_name}
-                        </p>
-                    </div>
+                {account && accounts.length > 1 && !onNumbersTab ? (
+                    <Select value={String(account.id)} onValueChange={switchTo}>
+                        <SelectTrigger
+                            className="w-64"
+                            aria-label={t('Number')}
+                        >
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {accounts.map((a) => (
+                                <SelectItem key={a.id} value={String(a.id)}>
+                                    <span className="tabular-nums">
+                                        {a.display_phone_number}
+                                    </span>
+                                    {a.verified_name && (
+                                        <span className="text-muted-foreground">
+                                            {' '}
+                                            · {a.verified_name}
+                                        </span>
+                                    )}
+                                    {a.is_default && (
+                                        <span className="text-muted-foreground">
+                                            {' '}
+                                            ({t('default')})
+                                        </span>
+                                    )}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                ) : (
+                    account?.display_phone_number &&
+                    !onNumbersTab && (
+                        <div className="text-right text-sm">
+                            <p className="font-medium tabular-nums">
+                                {account.display_phone_number}
+                            </p>
+                            <p className="text-muted-foreground">
+                                {account.verified_name}
+                            </p>
+                        </div>
+                    )
                 )}
             </div>
 

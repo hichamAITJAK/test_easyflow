@@ -111,15 +111,61 @@ class WhatsAppAccountService
     }
 
     /**
+     * Make this the business's default number: the one stores with no
+     * assignment send from (PRD 13.3).
+     */
+    public function makeDefault(WhatsAppAccount $account): void
+    {
+        DB::transaction(function () use ($account): void {
+            WhatsAppAccount::withoutGlobalScopes()
+                ->where('business_id', $account->business_id)
+                ->whereKeyNot($account->id)
+                ->update(['is_default' => false]);
+
+            $account->forceFill(['is_default' => true])->save();
+        });
+    }
+
+    /**
+     * Assign stores to this number. A store sends from one number only,
+     * so a store named here is taken away from any other number.
+     *
+     * @param  array<int, int>  $storeIds
+     */
+    public function assignStores(WhatsAppAccount $account, array $storeIds): void
+    {
+        DB::transaction(function () use ($account, $storeIds): void {
+            DB::table('store_whatsapp_account')
+                ->whereIn('store_id', $storeIds)
+                ->where('whatsapp_account_id', '!=', $account->id)
+                ->delete();
+
+            $account->stores()->sync($storeIds);
+        });
+    }
+
+    /**
      * Unlink: every automation bound to the number is disabled first (the
      * UI listed them in the confirmation dialog), then the row goes, with
-     * its templates and message log following by cascade.
+     * its templates, store assignments and message log following by
+     * cascade. If it was the default, the oldest remaining number takes
+     * over so stores never lose their sender silently.
      */
     public function unlink(WhatsAppAccount $account): void
     {
         DB::transaction(function () use ($account): void {
             $account->automations()->withoutGlobalScopes()->update(['is_active' => false]);
+            $wasDefault = $account->is_default;
+            $businessId = $account->business_id;
             $account->delete();
+
+            if ($wasDefault) {
+                WhatsAppAccount::withoutGlobalScopes()
+                    ->where('business_id', $businessId)
+                    ->orderBy('id')
+                    ->limit(1)
+                    ->update(['is_default' => true]);
+            }
         });
     }
 }

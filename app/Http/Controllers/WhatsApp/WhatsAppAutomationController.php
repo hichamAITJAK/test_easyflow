@@ -20,6 +20,7 @@ class WhatsAppAutomationController extends Controller
     public function store(StoreAutomationRequest $request): RedirectResponse
     {
         $account = WhatsAppAccount::where('business_id', $request->user()->business_id)
+            ->when($request->integer('whatsapp_account_id'), fn ($q, $id) => $q->whereKey($id))
             ->orderByDesc('is_default')
             ->firstOr(fn () => abort(422, __('Link a WhatsApp number first.')));
 

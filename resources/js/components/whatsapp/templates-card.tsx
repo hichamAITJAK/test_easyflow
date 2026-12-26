@@ -54,12 +54,15 @@ export function TemplatesCard({
     variables,
     sample,
     usedTemplateIds,
+    accountId,
 }: {
     templates: WhatsAppTemplate[];
     variables: string[];
     sample: Record<string, string>;
     /** Templates the auto-confirmation or an automation uses: deleting one warns. */
     usedTemplateIds: number[];
+    /** The number new templates are created on. */
+    accountId: number;
 }) {
     const { t } = useTranslation();
     const [editing, setEditing] = useState<WhatsAppTemplate | null>(null);
@@ -250,6 +253,7 @@ export function TemplatesCard({
                 template={editing}
                 variables={variables}
                 sample={sample}
+                accountId={accountId}
             />
 
             <AlertDialog

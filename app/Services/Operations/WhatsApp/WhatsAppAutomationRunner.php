@@ -70,17 +70,26 @@ class WhatsAppAutomationRunner
     }
 
     /**
-     * The active number this order's business sends from: the default
-     * one in Phase 1 (per-store assignment is Phase 2).
+     * The active number this order sends from: the one assigned to its
+     * store, else the business's default (PRD 13.3).
      */
     public function accountFor(Order $order): ?WhatsAppAccount
     {
-        return WhatsAppAccount::withoutGlobalScopes()
+        $base = fn () => WhatsAppAccount::withoutGlobalScopes()
             ->where('business_id', $order->business_id)
-            ->where('status', 'active')
-            ->orderByDesc('is_default')
-            ->orderBy('id')
-            ->first();
+            ->where('status', 'active');
+
+        if ($order->store_id !== null) {
+            $assigned = $base()
+                ->whereHas('stores', fn ($q) => $q->where('stores.id', $order->store_id))
+                ->first();
+
+            if ($assigned !== null) {
+                return $assigned;
+            }
+        }
+
+        return $base()->orderByDesc('is_default')->orderBy('id')->first();
     }
 
     private function approved(int $templateId, WhatsAppAccount $account): bool

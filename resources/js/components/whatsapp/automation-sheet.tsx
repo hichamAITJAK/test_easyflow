@@ -48,6 +48,8 @@ type SheetProps = {
     templates: WhatsAppTemplate[];
     stores: { id: number; name: string }[];
     triggers: { value: WhatsAppAutomationTrigger; label: string }[];
+    /** The number a new automation belongs to. */
+    accountId: number;
 };
 
 export function AutomationSheet({ open, onOpenChange, ...rest }: SheetProps) {
@@ -72,6 +74,7 @@ function AutomationForm({
     templates,
     stores,
     triggers,
+    accountId,
 }: Omit<SheetProps, 'open'>) {
     const { t } = useTranslation();
     const [name, setName] = useState('');
@@ -111,7 +114,11 @@ function AutomationForm({
         if (automation) {
             router.patch(updateAutomation(automation.id).url, payload, options);
         } else {
-            router.post(storeAutomation().url, payload, options);
+            router.post(
+                storeAutomation().url,
+                { ...payload, whatsapp_account_id: accountId },
+                options,
+            );
         }
     };
 

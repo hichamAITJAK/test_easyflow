@@ -7,6 +7,7 @@ use App\Events\Order\OrderCreated;
 use App\Models\WhatsAppAutomation;
 use App\Models\WhatsAppMessage;
 use App\Services\Operations\Orders\OrderService;
+use App\Services\Operations\WhatsApp\WhatsAppAccountService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 
@@ -14,7 +15,8 @@ uses(RefreshDatabase::class);
 
 function fakeMetaOk(): void
 {
-    Http::fake(['graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.'.uniqid()]]])]);
+    // A closure: every send gets its own Meta id, like the real API.
+    Http::fake(['graph.facebook.com/*' => fn () => Http::response(['messages' => [['id' => 'wamid.'.uniqid('', true)]]])]);
 }
 
 test('a new order gets the confirmation template when auto-confirmation is on', function () {
@@ -109,4 +111,28 @@ test('a delivery automation fires on out-for-delivery for its stores only', func
     $third = makeOrder($user->business_id, ['store_id' => $storeA->id, 'confirmation_status' => 'submitted_to_courier', 'delivery_status' => 'in_transit']);
     $service->updateDeliveryStatus($third, OrderDeliveryStatus::OUT_FOR_DELIVERY);
     expect(WhatsAppMessage::withoutGlobalScopes()->where('order_id', $third->id)->count())->toBe(0);
+});
+
+test('an order sends from the number assigned to its store, else the default', function () {
+    fakeMetaOk();
+
+    $user = makeBusinessUser();
+    $default = waAccount($user->business_id, ['is_default' => true, 'auto_confirmation_enabled' => true]);
+    $second = waAccount($user->business_id, ['phone_number_id' => '333', 'is_default' => false, 'auto_confirmation_enabled' => true]);
+    $default->update(['confirmation_template_id' => waTemplate($default)->id]);
+    $second->update(['confirmation_template_id' => waTemplate($second)->id]);
+
+    $storeA = makeStore($user->business_id);
+    $storeB = makeStore($user->business_id);
+    app(WhatsAppAccountService::class)->assignStores($second, [$storeA->id]);
+
+    $fromA = makeOrder($user->business_id, ['store_id' => $storeA->id]);
+    $fromB = makeOrder($user->business_id, ['store_id' => $storeB->id]);
+    OrderCreated::dispatch($fromA);
+    OrderCreated::dispatch($fromB);
+
+    expect(WhatsAppMessage::withoutGlobalScopes()->where('order_id', $fromA->id)->value('whatsapp_account_id'))->toBe($second->id)
+        ->and(WhatsAppMessage::withoutGlobalScopes()->where('order_id', $fromB->id)->value('whatsapp_account_id'))->toBe($default->id);
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), '/333/messages'));
 });

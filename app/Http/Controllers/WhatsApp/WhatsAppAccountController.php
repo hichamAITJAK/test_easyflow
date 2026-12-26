@@ -11,6 +11,7 @@ use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Throwable;
@@ -74,6 +75,36 @@ class WhatsAppAccountController extends Controller
         ]);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('WhatsApp settings saved.')]);
+
+        return back();
+    }
+
+    public function makeDefault(Request $request, WhatsAppAccount $account): RedirectResponse
+    {
+        abort_unless($account->business_id === $request->user()->business_id, 403);
+
+        $this->accounts->makeDefault($account);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __(':number is now the default number.', ['number' => $account->display_phone_number ?? ''])]);
+
+        return back();
+    }
+
+    /**
+     * Which stores send from this number.
+     */
+    public function assignStores(Request $request, WhatsAppAccount $account): RedirectResponse
+    {
+        abort_unless($account->business_id === $request->user()->business_id, 403);
+
+        $data = $request->validate([
+            'store_ids' => ['present', 'array'],
+            'store_ids.*' => ['integer', Rule::exists('stores', 'id')->where('business_id', $request->user()->business_id)],
+        ]);
+
+        $this->accounts->assignStores($account, array_map('intval', $data['store_ids']));
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Store assignment saved.')]);
 
         return back();
     }

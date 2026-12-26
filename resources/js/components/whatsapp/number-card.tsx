@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { Link2, RefreshCw, ShieldCheck, Unlink } from 'lucide-react';
+import { Link2, RefreshCw, ShieldCheck, Star, Unlink } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
     AlertDialog,
@@ -32,11 +32,14 @@ import {
     FieldLabel,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { MultiCombobox } from '@/components/ui/multi-combobox';
 import { Spinner } from '@/components/ui/spinner';
 import { useTranslation } from '@/hooks/use-translation';
 import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import {
+    defaultMethod as makeDefaultAccount,
+    stores as assignStores,
     destroy as destroyAccount,
     refresh as refreshAccount,
     store as storeAccount,
@@ -102,10 +105,19 @@ export function NumberCard({
     account,
     automations,
     signup,
+    stores = [],
+    storeIds = [],
+    compact = false,
 }: {
     account: WhatsAppAccount | null;
     automations: WhatsAppAutomation[];
     signup: SignupConfig;
+    /** The business's stores, for the per-number assignment (Phase 2). */
+    stores?: { id: number; name: string }[];
+    /** Stores currently sending from this number. */
+    storeIds?: number[];
+    /** The link form without the three explainer tiles, for "link another number". */
+    compact?: boolean;
 }) {
     const { t } = useTranslation();
     const [linking, setLinking] = useState(false);
@@ -116,6 +128,8 @@ export function NumberCard({
         () => typeof window !== 'undefined' && Boolean(window.FB),
     );
     const idsRef = useRef<{ waba_id?: string; phone_number_id?: string }>({});
+    const [assigned, setAssigned] = useState<string[]>(storeIds.map(String));
+    const [savingStores, setSavingStores] = useState(false);
 
     const canEmbed = Boolean(signup.app_id && signup.config_id);
 
@@ -245,7 +259,9 @@ export function NumberCard({
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                         <Link2 className="size-5 text-muted-foreground" />
-                        {t('Link your WhatsApp number')}
+                        {compact
+                            ? t('Link another number')
+                            : t('Link your WhatsApp number')}
                     </CardTitle>
                     <CardDescription>
                         {t(
@@ -254,32 +270,34 @@ export function NumberCard({
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-5">
-                    <ul className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-3">
-                        <li className="rounded-lg border bg-muted/30 p-3">
-                            <span className="block font-medium text-foreground">
-                                {t('A number not on the WhatsApp app')}
-                            </span>
-                            {t(
-                                'The API takes the number over: it must not be active in WhatsApp or WhatsApp Business on a phone.',
-                            )}
-                        </li>
-                        <li className="rounded-lg border bg-muted/30 p-3">
-                            <span className="block font-medium text-foreground">
-                                {t('A card in Meta Business Manager')}
-                            </span>
-                            {t(
-                                'Around $0.04 per confirmation conversation in Morocco, charged by Meta.',
-                            )}
-                        </li>
-                        <li className="rounded-lg border bg-muted/30 p-3">
-                            <span className="block font-medium text-foreground">
-                                {t('250 conversations a day to start')}
-                            </span>
-                            {t(
-                                'Meta raises the limit as you verify your business and keep quality high.',
-                            )}
-                        </li>
-                    </ul>
+                    {!compact && (
+                        <ul className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-3">
+                            <li className="rounded-lg border bg-muted/30 p-3">
+                                <span className="block font-medium text-foreground">
+                                    {t('A number not on the WhatsApp app')}
+                                </span>
+                                {t(
+                                    'The API takes the number over: it must not be active in WhatsApp or WhatsApp Business on a phone.',
+                                )}
+                            </li>
+                            <li className="rounded-lg border bg-muted/30 p-3">
+                                <span className="block font-medium text-foreground">
+                                    {t('A card in Meta Business Manager')}
+                                </span>
+                                {t(
+                                    'Around $0.04 per confirmation conversation in Morocco, charged by Meta.',
+                                )}
+                            </li>
+                            <li className="rounded-lg border bg-muted/30 p-3">
+                                <span className="block font-medium text-foreground">
+                                    {t('250 conversations a day to start')}
+                                </span>
+                                {t(
+                                    'Meta raises the limit as you verify your business and keep quality high.',
+                                )}
+                            </li>
+                        </ul>
+                    )}
 
                     <div className="flex flex-wrap items-center gap-3">
                         <Button
@@ -404,12 +422,38 @@ export function NumberCard({
                         <CardTitle className="flex items-center gap-2">
                             <ShieldCheck className="size-5 text-muted-foreground" />
                             {account.verified_name ?? t('Linked number')}
+                            {account.is_default && (
+                                <Badge
+                                    variant="secondary"
+                                    className="font-medium"
+                                >
+                                    <Star className="size-3" />
+                                    {t('Default')}
+                                </Badge>
+                            )}
                         </CardTitle>
                         <CardDescription className="text-base font-medium text-foreground tabular-nums">
                             {account.display_phone_number}
                         </CardDescription>
                     </div>
                     <div className="flex items-center gap-2">
+                        {!account.is_default && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() =>
+                                    router.post(
+                                        makeDefaultAccount(account.id).url,
+                                        {},
+                                        { preserveScroll: true },
+                                    )
+                                }
+                            >
+                                <Star className="size-4" />
+                                {t('Make default')}
+                            </Button>
+                        )}
                         <Button
                             type="button"
                             variant="outline"
@@ -489,6 +533,71 @@ export function NumberCard({
                         </dd>
                     </div>
                 </dl>
+                {stores.length > 0 && (
+                    <div className="mt-6 border-t pt-5">
+                        <Field>
+                            <FieldLabel htmlFor={`stores-${account.id}`}>
+                                {t('Stores sending from this number')}
+                            </FieldLabel>
+                            <div className="flex flex-wrap items-start gap-2">
+                                <div className="min-w-64 flex-1">
+                                    <MultiCombobox
+                                        options={stores.map((s) => ({
+                                            value: String(s.id),
+                                            label: s.name,
+                                        }))}
+                                        value={assigned}
+                                        onChange={setAssigned}
+                                        placeholder={
+                                            account.is_default
+                                                ? t(
+                                                      'Every store without its own number',
+                                                  )
+                                                : t('No store yet')
+                                        }
+                                    />
+                                </div>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={
+                                        savingStores ||
+                                        [...assigned].sort().join() ===
+                                            [...storeIds.map(String)]
+                                                .sort()
+                                                .join()
+                                    }
+                                    onClick={() => {
+                                        setSavingStores(true);
+                                        router.put(
+                                            assignStores(account.id).url,
+                                            { store_ids: assigned.map(Number) },
+                                            {
+                                                preserveScroll: true,
+                                                onFinish: () =>
+                                                    setSavingStores(false),
+                                            },
+                                        );
+                                    }}
+                                >
+                                    {savingStores && (
+                                        <Spinner className="size-4" />
+                                    )}
+                                    {t('Save')}
+                                </Button>
+                            </div>
+                            <FieldDescription>
+                                {account.is_default
+                                    ? t(
+                                          'The default number also covers every store not assigned elsewhere.',
+                                      )
+                                    : t(
+                                          'A store assigned here is moved away from its previous number.',
+                                      )}
+                            </FieldDescription>
+                        </Field>
+                    </div>
+                )}
                 <p className="mt-4 text-xs text-muted-foreground">
                     {account.last_synced_at &&
                         t('Checked with Meta :time', {

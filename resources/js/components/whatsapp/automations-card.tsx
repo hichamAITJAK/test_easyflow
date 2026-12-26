@@ -45,11 +45,14 @@ export function AutomationsCard({
     templates,
     stores,
     triggers,
+    accountId,
 }: {
     automations: WhatsAppAutomation[];
     templates: WhatsAppTemplate[];
     stores: { id: number; name: string }[];
     triggers: { value: WhatsAppAutomationTrigger; label: string }[];
+    /** The number new automations are created on. */
+    accountId: number;
 }) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
@@ -125,7 +128,7 @@ export function AutomationsCard({
                                 >
                                     <Switch
                                         checked={automation.is_active}
-                                        onCheckedChange={(checked) =>
+                                        onCheckedChange={(checked: boolean) =>
                                             router.post(
                                                 toggleAutomation(automation.id)
                                                     .url,
@@ -221,6 +224,7 @@ export function AutomationsCard({
                 templates={templates}
                 stores={stores}
                 triggers={triggers}
+                accountId={accountId}
             />
         </Card>
     );

@@ -165,9 +165,14 @@ class WhatsAppTemplateController extends Controller
         return back();
     }
 
+    /**
+     * The number a new template belongs to: the one the form names, else
+     * the default.
+     */
     private function account(Request $request): WhatsAppAccount
     {
         return WhatsAppAccount::where('business_id', $request->user()->business_id)
+            ->when($request->integer('whatsapp_account_id'), fn ($q, $id) => $q->whereKey($id))
             ->orderByDesc('is_default')
             ->firstOr(fn () => abort(422, __('Link a WhatsApp number first.')));
     }

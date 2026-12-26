@@ -7,6 +7,7 @@ use App\Models\WhatsAppAccount;
 use App\Models\WhatsAppAutomation;
 use App\Models\WhatsAppTemplate;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 uses(RefreshDatabase::class);
@@ -170,4 +171,26 @@ test('checking a template status reads it from meta', function () {
     $this->actingAs($user)->post(route('whatsapp.templates.sync', $template))->assertRedirect();
 
     expect($template->fresh()->status)->toBe(WhatsAppTemplateStatus::APPROVED);
+});
+
+test('a second number is not default, stores move between numbers, and the default survives an unlink', function () {
+    $user = makeBusinessUser();
+    $first = waAccount($user->business_id, ['is_default' => true]);
+    $second = waAccount($user->business_id, ['phone_number_id' => '333', 'is_default' => false]);
+    $store = makeStore($user->business_id);
+
+    $this->actingAs($user)->put(route('whatsapp.accounts.stores', $first), ['store_ids' => [$store->id]])->assertRedirect()->assertSessionHasNoErrors();
+    expect($first->stores()->pluck('stores.id')->all())->toBe([$store->id]);
+
+    $this->actingAs($user)->put(route('whatsapp.accounts.stores', $second), ['store_ids' => [$store->id]])->assertRedirect();
+    expect($first->stores()->count())->toBe(0)->and($second->stores()->pluck('stores.id')->all())->toBe([$store->id]);
+
+    $this->actingAs($user)->post(route('whatsapp.accounts.default', $second))->assertRedirect();
+    expect($second->fresh()->is_default)->toBeTrue()->and($first->fresh()->is_default)->toBeFalse();
+
+    $this->actingAs($user)->get(route('whatsapp.index'))->assertInertia(fn ($page) => $page->has('accounts', 2)->where('accounts.0.id', $second->id));
+
+    $this->actingAs($user)->delete(route('whatsapp.accounts.destroy', $second))->assertRedirect();
+    expect($first->fresh()->is_default)->toBeTrue()
+        ->and(DB::table('store_whatsapp_account')->count())->toBe(0);
 });

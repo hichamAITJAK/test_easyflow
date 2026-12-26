@@ -1,11 +1,6 @@
 /** Mirrors App\Enums\WhatsAppTemplateStatus. */
 export type WhatsAppTemplateStatus =
-    | 'draft'
-    | 'pending'
-    | 'approved'
-    | 'rejected'
-    | 'paused'
-    | 'disabled';
+    'draft' | 'pending' | 'approved' | 'rejected' | 'paused' | 'disabled';
 
 export type WhatsAppTemplateCategory = 'utility' | 'marketing';
 
@@ -41,6 +36,7 @@ export type WhatsAppAccount = {
     id: number;
     display_phone_number: string | null;
     verified_name: string | null;
+    is_default: boolean;
     status: 'active' | 'token_invalid' | string;
     quality_rating: string | null;
     messaging_tier: string | null;
@@ -51,6 +47,19 @@ export type WhatsAppAccount = {
     last_synced_at: string | null;
     created_at: string | null;
 };
+
+/** A linked number as the Numbers page lists it, with what hangs off it. */
+export type WhatsAppNumber = WhatsAppAccount & {
+    store_ids: number[];
+    templates: WhatsAppTemplate[];
+    automations: WhatsAppAutomation[];
+};
+
+/** A number in the section's switcher. */
+export type WhatsAppAccountSummary = Pick<
+    WhatsAppAccount,
+    'id' | 'display_phone_number' | 'verified_name' | 'is_default'
+>;
 
 /** Mirrors App\Enums\WhatsAppAutomationTrigger. */
 export type WhatsAppAutomationTrigger =
@@ -87,12 +96,7 @@ export type WhatsAppUsage = {
 
 /** Mirrors App\Enums\WhatsAppMessageStatus. */
 export type WhatsAppMessageStatus =
-    | 'queued'
-    | 'sent'
-    | 'delivered'
-    | 'read'
-    | 'failed'
-    | 'received';
+    'queued' | 'sent' | 'delivered' | 'read' | 'failed' | 'received';
 
 /** One WhatsApp message on an order's detail (no phone: it is hidden). */
 export type WhatsAppMessage = {

@@ -84,6 +84,8 @@ type DialogProps = {
     template: WhatsAppTemplate | null;
     variables: string[];
     sample: Record<string, string>;
+    /** The number a new template belongs to. */
+    accountId: number;
 };
 
 export function TemplateDialog({ open, onOpenChange, ...rest }: DialogProps) {
@@ -107,6 +109,7 @@ function TemplateForm({
     template,
     variables,
     sample,
+    accountId,
 }: Omit<DialogProps, 'open'>) {
     const { t } = useTranslation();
     const [draft, setDraft] = useState<Draft>(() =>
@@ -185,7 +188,11 @@ function TemplateForm({
                 options,
             );
         } else {
-            router.post(storeTemplate().url, { ...payload, submit }, options);
+            router.post(
+                storeTemplate().url,
+                { ...payload, submit, whatsapp_account_id: accountId },
+                options,
+            );
         }
     };
 

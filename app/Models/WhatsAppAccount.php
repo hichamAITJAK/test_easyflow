@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
@@ -73,6 +74,17 @@ class WhatsAppAccount extends Model
     public function messages(): HasMany
     {
         return $this->hasMany(WhatsAppMessage::class, 'whatsapp_account_id');
+    }
+
+    /**
+     * The stores that send from this number (Phase 2); a store with no
+     * assignment uses the business's default number.
+     *
+     * @return BelongsToMany<Store, $this>
+     */
+    public function stores(): BelongsToMany
+    {
+        return $this->belongsToMany(Store::class, 'store_whatsapp_account', 'whatsapp_account_id', 'store_id')->withTimestamps();
     }
 
     /** @return BelongsTo<WhatsAppTemplate, $this> */

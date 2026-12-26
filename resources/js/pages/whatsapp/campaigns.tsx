@@ -9,18 +9,20 @@ import {
 } from '@/components/ui/empty';
 import { useTranslation } from '@/hooks/use-translation';
 import WhatsAppLayout from '@/layouts/whatsapp/layout';
-import type { WhatsAppAccount } from '@/types';
+import type { WhatsAppAccount, WhatsAppAccountSummary } from '@/types';
 
 /** Campaigns arrive in Phase 3 (PRD 13.7); the tab tells the owner what is coming. */
 export default function WhatsAppCampaigns({
     account,
+    accounts,
 }: {
     account: WhatsAppAccount | null;
+    accounts: WhatsAppAccountSummary[];
 }) {
     const { t } = useTranslation();
 
     return (
-        <WhatsAppLayout account={account}>
+        <WhatsAppLayout account={account} accounts={accounts}>
             <Head title={t('WhatsApp campaigns')} />
             <h1 className="sr-only">{t('WhatsApp campaigns')}</h1>
 

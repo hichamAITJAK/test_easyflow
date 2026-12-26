@@ -31,12 +31,18 @@ class WhatsAppController extends Controller
 
     public function numbers(Request $request): Response
     {
+        $accounts = $this->accounts($request);
         $account = $this->account($request);
 
         return Inertia::render('whatsapp/numbers', [
             'account' => $this->accountPayload($account),
-            'templates' => $account ? $this->templatesFor($account) : collect(),
-            'automations' => $account ? $this->automationsFor($account) : collect(),
+            'accounts' => $accounts->map(fn (WhatsAppAccount $a): array => [
+                ...$this->accountPayload($a) ?? [],
+                'store_ids' => $a->stores->pluck('id')->all(),
+                'templates' => $this->templatesFor($a),
+                'automations' => $this->automationsFor($a),
+            ]),
+            'stores' => Store::where('business_id', $request->user()->business_id)->orderBy('name')->get(['id', 'name']),
             'signup' => [
                 'app_id' => config('services.whatsapp.app_id'),
                 'config_id' => config('services.whatsapp.config_id'),
@@ -52,6 +58,7 @@ class WhatsAppController extends Controller
 
         return Inertia::render('whatsapp/templates', [
             'account' => $this->accountPayload($account),
+            'accounts' => $this->switcher($request),
             'templates' => $account ? $this->templatesFor($account) : collect(),
             'usedTemplateIds' => $account ? $this->usedTemplateIds($account) : [],
             'variables' => WhatsAppTemplate::VARIABLES,
@@ -65,6 +72,7 @@ class WhatsAppController extends Controller
 
         return Inertia::render('whatsapp/automations', [
             'account' => $this->accountPayload($account),
+            'accounts' => $this->switcher($request),
             'templates' => $account ? $this->templatesFor($account) : collect(),
             'automations' => $account ? $this->automationsFor($account) : collect(),
             'stores' => Store::where('business_id', $request->user()->business_id)->orderBy('name')->get(['id', 'name']),
@@ -77,6 +85,7 @@ class WhatsAppController extends Controller
     {
         return Inertia::render('whatsapp/campaigns', [
             'account' => $this->accountPayload($this->account($request)),
+            'accounts' => $this->switcher($request),
         ]);
     }
 
@@ -84,15 +93,36 @@ class WhatsAppController extends Controller
     {
         return Inertia::render('whatsapp/usage', [
             'account' => $this->accountPayload($this->account($request)),
+            'accounts' => $this->switcher($request),
             'usage' => $this->usage->monthly($request->user()->business_id),
         ]);
     }
 
+    /**
+     * Every linked number, default first, with its store assignments.
+     *
+     * @return Collection<int, WhatsAppAccount>
+     */
+    private function accounts(Request $request): Collection
+    {
+        return WhatsAppAccount::where('business_id', $request->user()->business_id)
+            ->with('stores:id,name')
+            ->orderByDesc('is_default')
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * The number the templates and automations pages work on: the one in
+     * `?account=`, else the default. Every page lists the others so the
+     * user can switch.
+     */
     private function account(Request $request): ?WhatsAppAccount
     {
-        $account = WhatsAppAccount::where('business_id', $request->user()->business_id)
-            ->orderByDesc('is_default')
-            ->first();
+        $query = WhatsAppAccount::where('business_id', $request->user()->business_id);
+
+        $account = ($request->integer('account') ? (clone $query)->whereKey($request->integer('account'))->first() : null)
+            ?? $query->orderByDesc('is_default')->orderBy('id')->first();
 
         // Quality and tier change on Meta's side; a page load older than
         // an hour re-reads them.
@@ -101,6 +131,24 @@ class WhatsAppController extends Controller
         }
 
         return $account;
+    }
+
+    /**
+     * The numbers the layout's switcher offers.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function switcher(Request $request): Collection
+    {
+        /** @var Collection<int, array<string, mixed>> $rows */
+        $rows = $this->accounts($request)->map(fn (WhatsAppAccount $a): array => [
+            'id' => $a->id,
+            'display_phone_number' => $a->display_phone_number,
+            'verified_name' => $a->verified_name,
+            'is_default' => $a->is_default,
+        ]);
+
+        return $rows;
     }
 
     /**
@@ -118,6 +166,7 @@ class WhatsAppController extends Controller
             'id' => $account->id,
             'display_phone_number' => $account->display_phone_number,
             'verified_name' => $account->verified_name,
+            'is_default' => $account->is_default,
             'status' => $account->status,
             'quality_rating' => $account->quality_rating,
             'messaging_tier' => $account->messaging_tier,
