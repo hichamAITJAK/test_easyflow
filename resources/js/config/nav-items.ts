@@ -3,6 +3,7 @@ import {
     Calculator,
     LayoutGrid,
     MessageCircleHeart,
+    MessageCircleMore,
     MessagesSquare,
     Package,
     PackageSearch,
@@ -37,6 +38,7 @@ import { index as reviewsIndex } from '@/routes/reviews';
 import { index as settlementsIndex } from '@/routes/settlements';
 import { index as storesIndex } from '@/routes/stores';
 import { index as usersIndex } from '@/routes/users';
+import { index as whatsappIndex } from '@/routes/whatsapp';
 import type { NavItem, UserRole } from '@/types';
 
 export const mainNavItems: NavItem[] = [
@@ -121,6 +123,12 @@ export const mainNavItems: NavItem[] = [
         href: deliveryCouriersIndex(),
         icon: Truck,
     },
+    {
+        title: 'WhatsApp',
+        group: 'Setup',
+        href: whatsappIndex(),
+        icon: MessageCircleMore,
+    },
     // Reports is hidden from the nav for now, not removed: the route and
     // page still work at /reports. Restore this entry (and the two
     // imports) to bring the link back.
@@ -173,6 +181,7 @@ export const navItemRoles: Partial<Record<string, UserRole[]>> = {
     Team: ['super_admin', 'admin', 'account_manager'],
     Stores: ['super_admin', 'admin', 'account_manager'],
     'Delivery Couriers': ['super_admin', 'admin', 'account_manager'],
+    WhatsApp: ['super_admin', 'admin', 'account_manager'],
     'Cash tracking': ['super_admin', 'admin', 'account_manager'],
     Settlements: ['super_admin', 'admin', 'account_manager'],
     Reports: ['super_admin', 'admin', 'account_manager'],

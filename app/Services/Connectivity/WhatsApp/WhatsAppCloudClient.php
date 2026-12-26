@@ -1,0 +1,240 @@
+<?php
+
+namespace App\Services\Connectivity\WhatsApp;
+
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * WhatsAppCloudClient — the single entry point for Meta's WhatsApp Cloud
+ * API (Graph API). One instance per linked account: the business's own
+ * token goes on every call, except the Embedded Signup code exchange,
+ * which uses the platform app's id and secret.
+ *
+ * Docs: https://developers.facebook.com/docs/whatsapp/cloud-api
+ */
+class WhatsAppCloudClient
+{
+    public function __construct(
+        protected ?string $accessToken = null,
+        protected ?string $apiVersion = null,
+    ) {
+        $this->apiVersion ??= (string) config('services.whatsapp.api_version', 'v21.0');
+    }
+
+    public static function forToken(string $accessToken): self
+    {
+        return new self($accessToken);
+    }
+
+    protected function http(): PendingRequest
+    {
+        $request = Http::baseUrl("https://graph.facebook.com/{$this->apiVersion}")
+            ->acceptJson()
+            ->timeout(20);
+
+        return $this->accessToken ? $request->withToken($this->accessToken) : $request;
+    }
+
+    /**
+     * Exchange the short-lived code Embedded Signup hands the browser for
+     * a business token (platform credentials, not a tenant's).
+     *
+     * @return array{access_token: string, token_type?: string, expires_in?: int}
+     *
+     * @throws RequestException|ConnectionException
+     */
+    public function exchangeCode(string $code): array
+    {
+        return (new self)->http()->get('/oauth/access_token', [
+            'client_id' => config('services.whatsapp.app_id'),
+            'client_secret' => config('services.whatsapp.app_secret'),
+            'code' => $code,
+        ])->throw()->json();
+    }
+
+    /**
+     * Subscribe the platform app to the WABA so its webhooks reach us.
+     *
+     * @throws RequestException|ConnectionException
+     */
+    public function subscribeApp(string $wabaId): void
+    {
+        $this->http()->post("/{$wabaId}/subscribed_apps")->throw();
+    }
+
+    /**
+     * Register the number for Cloud API messaging (Embedded Signup leaves
+     * it unregistered). A 6-digit PIN is required; we generate one and
+     * keep nothing — re-registering with a new PIN is always possible.
+     *
+     * @throws RequestException|ConnectionException
+     */
+    public function registerPhone(string $phoneNumberId, string $pin): void
+    {
+        $this->http()->post("/{$phoneNumberId}/register", [
+            'messaging_product' => 'whatsapp',
+            'pin' => $pin,
+        ])->throw();
+    }
+
+    /**
+     * @return array{display_phone_number?: string, verified_name?: string, quality_rating?: string, messaging_limit_tier?: string, code_verification_status?: string}
+     *
+     * @throws RequestException|ConnectionException
+     */
+    public function phoneNumber(string $phoneNumberId): array
+    {
+        return $this->http()->get("/{$phoneNumberId}", [
+            'fields' => 'display_phone_number,verified_name,quality_rating,messaging_limit_tier,code_verification_status',
+        ])->throw()->json();
+    }
+
+    /**
+     * Submit a template for review.
+     *
+     * @param  array<string, mixed>  $payload  name, language, category, components
+     * @return array{id: string, status?: string, category?: string}
+     *
+     * @throws RequestException|ConnectionException
+     */
+    public function createTemplate(string $wabaId, array $payload): array
+    {
+        return $this->http()->post("/{$wabaId}/message_templates", $payload)->throw()->json();
+    }
+
+    /**
+     * Edit an existing template (puts it back in review).
+     *
+     * @param  array<string, mixed>  $payload  category and/or components
+     *
+     * @throws RequestException|ConnectionException
+     */
+    public function updateTemplate(string $metaTemplateId, array $payload): void
+    {
+        $this->http()->post("/{$metaTemplateId}", $payload)->throw();
+    }
+
+    /**
+     * @throws RequestException|ConnectionException
+     */
+    public function deleteTemplate(string $wabaId, string $name): void
+    {
+        $this->http()->delete("/{$wabaId}/message_templates", ['name' => $name])->throw();
+    }
+
+    /**
+     * Send any message payload; returns Meta's message id.
+     *
+     * @param  array<string, mixed>  $message  The body minus messaging_product/to.
+     *
+     * @throws RequestException|ConnectionException
+     */
+    public function sendMessage(string $phoneNumberId, string $to, array $message): string
+    {
+        $response = $this->http()->post("/{$phoneNumberId}/messages", [
+            'messaging_product' => 'whatsapp',
+            'recipient_type' => 'individual',
+            'to' => $to,
+            ...$message,
+        ])->throw()->json();
+
+        return (string) ($response['messages'][0]['id'] ?? '');
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $components
+     *
+     * @throws RequestException|ConnectionException
+     */
+    public function sendTemplate(string $phoneNumberId, string $to, string $name, string $language, array $components): string
+    {
+        return $this->sendMessage($phoneNumberId, $to, [
+            'type' => 'template',
+            'template' => [
+                'name' => $name,
+                'language' => ['code' => $language],
+                'components' => $components,
+            ],
+        ]);
+    }
+
+    /**
+     * @throws RequestException|ConnectionException
+     */
+    public function sendText(string $phoneNumberId, string $to, string $body): string
+    {
+        return $this->sendMessage($phoneNumberId, $to, [
+            'type' => 'text',
+            'text' => ['preview_url' => false, 'body' => $body],
+        ]);
+    }
+
+    /**
+     * An interactive list (up to 10 rows), used for the cancel-reason
+     * picker. Only valid inside a 24h customer-service window, which a
+     * button tap has just opened.
+     *
+     * @param  array<int, array{id: string, title: string, description?: string}>  $rows
+     *
+     * @throws RequestException|ConnectionException
+     */
+    public function sendList(string $phoneNumberId, string $to, string $body, string $buttonLabel, array $rows): string
+    {
+        return $this->sendMessage($phoneNumberId, $to, [
+            'type' => 'interactive',
+            'interactive' => [
+                'type' => 'list',
+                'body' => ['text' => $body],
+                'action' => [
+                    'button' => mb_substr($buttonLabel, 0, 20),
+                    'sections' => [['rows' => array_map(fn (array $row): array => [
+                        'id' => $row['id'],
+                        'title' => mb_substr($row['title'], 0, 24),
+                        ...(isset($row['description']) ? ['description' => mb_substr($row['description'], 0, 72)] : []),
+                    ], array_slice($rows, 0, 10))]],
+                ],
+            ],
+        ]);
+    }
+
+    /**
+     * Mark an inbound message as read (shows the blue ticks to the customer).
+     * Failures are ignored by callers: it is cosmetic.
+     *
+     * @throws RequestException|ConnectionException
+     */
+    public function markRead(string $phoneNumberId, string $metaMessageId): void
+    {
+        $this->http()->post("/{$phoneNumberId}/messages", [
+            'messaging_product' => 'whatsapp',
+            'status' => 'read',
+            'message_id' => $metaMessageId,
+        ])->throw();
+    }
+
+    /**
+     * The E.164 digits Meta expects as a recipient, from a Moroccan local
+     * number (06… → 2126…) or an already international one.
+     */
+    public static function recipient(string $phone): string
+    {
+        $digits = preg_replace('/\D/', '', $phone) ?? '';
+
+        if (str_starts_with($digits, '00')) {
+            $digits = substr($digits, 2);
+        }
+
+        if (strlen($digits) === 10 && str_starts_with($digits, '0')) {
+            return '212'.substr($digits, 1);
+        }
+
+        if (strlen($digits) === 9 && in_array($digits[0], ['6', '7', '5'], true)) {
+            return '212'.$digits;
+        }
+
+        return $digits;
+    }
+}

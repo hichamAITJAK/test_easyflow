@@ -264,7 +264,9 @@ class OrderService
             $newStatus = OrderConfirmationStatus::TEST_COMPLETED;
         }
 
-        $attributes = ['confirmation_status' => $newStatus];
+        // Any outcome answers a customer's WhatsApp "Edit" request, so the
+        // flag that put the order at the top of the queue goes with it.
+        $attributes = ['confirmation_status' => $newStatus, 'whatsapp_edit_requested' => false];
 
         if ($newStatus === OrderConfirmationStatus::CANCELLED) {
             $attributes['cancellation_reason_code'] = $cancellationReasonCode;

@@ -5,6 +5,7 @@ use App\Http\Controllers\Webhooks\OnesstaWebhookController;
 use App\Http\Controllers\Webhooks\ShopifyComplianceWebhookController;
 use App\Http\Controllers\Webhooks\ShopifyWebhookController;
 use App\Http\Controllers\Webhooks\StoreepWebhookController;
+use App\Http\Controllers\Webhooks\WhatsAppWebhookController;
 use App\Http\Controllers\Webhooks\WooCommerceWebhookController;
 use App\Http\Controllers\Webhooks\YouCanWebhookController;
 use Illuminate\Support\Facades\Route;
@@ -83,3 +84,14 @@ Route::post('/webhooks/onessta', [OnesstaWebhookController::class, 'handle'])
 Route::post('/webhooks/havana/{business:slug}', [HavanaWebhookController::class, 'handle'])
     ->middleware('throttle:webhook-courier')
     ->name('webhooks.havana.receive');
+
+/*
+ * Meta WhatsApp Cloud API: one platform webhook for every linked number.
+ * GET is the subscription handshake (hub.verify_token), POST is signed
+ * with X-Hub-Signature-256 using the platform app secret, and the
+ * controller finds the account by the phone_number_id in the payload.
+ */
+Route::get('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify'])->name('webhooks.whatsapp.verify');
+Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'handle'])
+    ->middleware('throttle:webhook-courier')
+    ->name('webhooks.whatsapp.receive');

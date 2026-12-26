@@ -56,7 +56,21 @@ import {
 import { formatMoroccoPhoneForWhatsApp } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 import type { AgentOption } from '@/pages/orders/columns';
-import type { Order, SamePhoneOrder } from '@/types';
+import type {
+    Order,
+    SamePhoneOrder,
+    WhatsAppMessageStatus,
+} from '@/types';
+
+/** Mirrors App\Enums\WhatsAppMessageStatus, as the agent reads it. */
+const whatsappMessageStatusLabels: Record<WhatsAppMessageStatus, string> = {
+    queued: 'Queued',
+    sent: 'Sent',
+    delivered: 'Delivered',
+    read: 'Read',
+    failed: 'Not delivered',
+    received: 'Received',
+};
 
 const UNASSIGNED = '__unassigned__';
 
@@ -395,6 +409,15 @@ export function OrderDetail({
                     ))}
                 {order.is_blacklist_flagged && (
                     <Badge variant="destructive">{t('Blacklisted')}</Badge>
+                )}
+                {order.whatsapp_edit_requested && (
+                    <Badge
+                        variant="outline"
+                        className="border-transparent bg-[#25D366]/15 font-semibold text-[#128C7E] dark:text-[#25D366]"
+                    >
+                        <WhatsAppIcon className="size-3" />
+                        {t('Edit requested')}
+                    </Badge>
                 )}
 
                 {/* Where the order came from — a WhatsApp lead and a Shopify
@@ -743,6 +766,68 @@ export function OrderDetail({
                                 </div>
                             </li>
                         ))}
+                    </ol>
+                </div>
+            )}
+
+            {(order.whatsapp_messages?.length ?? 0) > 0 && (
+                <div>
+                    <div className="mb-2 flex items-center gap-2 text-sm font-medium">
+                        <WhatsAppIcon className="size-4 text-[#128C7E] dark:text-[#25D366]" />
+                        {t('WhatsApp')}
+                    </div>
+                    <ol className="space-y-2">
+                        {order.whatsapp_messages?.map((message) => {
+                            const inbound = message.direction === 'in';
+
+                            return (
+                                <li
+                                    key={message.id}
+                                    className={cn(
+                                        'flex',
+                                        inbound ? 'justify-start' : 'justify-end',
+                                    )}
+                                >
+                                    <div
+                                        className={cn(
+                                            'max-w-[85%] rounded-lg px-3 py-2 text-sm',
+                                            inbound
+                                                ? 'rounded-tl-none bg-muted'
+                                                : 'rounded-tr-none bg-[#d9fdd3] text-[#111b21] dark:bg-[#005c4b] dark:text-[#e9edef]',
+                                        )}
+                                    >
+                                        {message.body ? (
+                                            <p className="whitespace-pre-wrap break-words">
+                                                {message.body}
+                                            </p>
+                                        ) : (
+                                            <p className="italic opacity-70">
+                                                {message.template?.name ??
+                                                    message.type}
+                                            </p>
+                                        )}
+                                        <p
+                                            className={cn(
+                                                'mt-1 text-[11px]',
+                                                inbound
+                                                    ? 'text-muted-foreground'
+                                                    : 'text-[#111b21]/60 dark:text-[#e9edef]/60',
+                                                message.status === 'failed' &&
+                                                    'text-destructive dark:text-red-300',
+                                            )}
+                                        >
+                                            {message.created_at &&
+                                                formatDateTime(message.created_at)}
+                                            {!inbound &&
+                                                ` · ${t(whatsappMessageStatusLabels[message.status])}`}
+                                            {message.status === 'failed' &&
+                                                message.error &&
+                                                ` · ${message.error}`}
+                                        </p>
+                                    </div>
+                                </li>
+                            );
+                        })}
                     </ol>
                 </div>
             )}

@@ -45,6 +45,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::middleware('can:manage-business-profile')->group(function () {
         Route::get('settings/business', [BusinessSettingsController::class, 'edit'])->name('business.edit');
         Route::post('settings/business/profile', [BusinessSettingsController::class, 'updateProfile'])->name('business.profile.update');
+
     });
 });
 

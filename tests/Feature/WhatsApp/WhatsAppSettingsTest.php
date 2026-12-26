@@ -1,0 +1,162 @@
+<?php
+
+use App\Enums\UserRole;
+use App\Enums\WhatsAppAutomationTrigger;
+use App\Enums\WhatsAppTemplateStatus;
+use App\Models\WhatsAppAccount;
+use App\Models\WhatsAppAutomation;
+use App\Models\WhatsAppTemplate;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+
+uses(RefreshDatabase::class);
+
+test('the whatsapp section is for managers only', function () {
+    $this->actingAs(makeBusinessUser())
+        ->get(route('whatsapp.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('whatsapp/numbers')
+            ->where('account', null)
+            ->has('signup'));
+
+    $this->actingAs(makeBusinessUser(['role' => UserRole::CONFIRMATION_AGENT]))
+        ->get(route('whatsapp.index'))
+        ->assertForbidden();
+});
+
+test('linking a number stores the token, subscribes, registers and seeds templates', function () {
+    Http::fake([
+        'graph.facebook.com/*/oauth/access_token*' => Http::response(['access_token' => 'biz-token']),
+        'graph.facebook.com/*/111/subscribed_apps' => Http::response(['success' => true]),
+        'graph.facebook.com/*/222/register' => Http::response(['success' => true]),
+        'graph.facebook.com/*/222?*' => Http::response([
+            'display_phone_number' => '+212 600-000000',
+            'verified_name' => 'Ma Boutique',
+            'quality_rating' => 'GREEN',
+            'messaging_limit_tier' => 'TIER_250',
+        ]),
+    ]);
+
+    $user = makeBusinessUser();
+
+    $this->actingAs($user)
+        ->post(route('whatsapp.accounts.store'), ['code' => 'one-time', 'waba_id' => '111', 'phone_number_id' => '222'])
+        ->assertRedirect();
+
+    $account = WhatsAppAccount::withoutGlobalScopes()->where('business_id', $user->business_id)->first();
+    expect($account)->not->toBeNull()
+        ->and($account->access_token)->toBe('biz-token')
+        ->and($account->messaging_tier)->toBe('TIER_250')
+        ->and($account->dailyConversationLimit())->toBe(250)
+        ->and($account->templates()->withoutGlobalScopes()->count())->toBe(3)
+        ->and($account->templates()->withoutGlobalScopes()->where('status', 'draft')->count())->toBe(3);
+
+    expect($account->getAttributes()['access_token'])->not->toBe('biz-token');
+});
+
+test('a template is created as a draft, submitted to meta and edited back into review', function () {
+    Http::fake([
+        'graph.facebook.com/*/111/message_templates' => Http::response(['id' => 'tpl-9', 'status' => 'PENDING']),
+        'graph.facebook.com/*/tpl-9' => Http::response(['success' => true]),
+    ]);
+
+    $user = makeBusinessUser();
+    $account = waAccount($user->business_id);
+
+    $this->actingAs($user)->post(route('whatsapp.templates.store'), [
+        'name' => 'Rappel livraison',
+        'language' => 'fr',
+        'category' => 'utility',
+        'body' => 'Bonjour {{customer_name}}, votre colis {{order_reference}} arrive.',
+        'buttons' => [['text' => 'OK', 'payload' => 'ok']],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $template = WhatsAppTemplate::withoutGlobalScopes()->where('name', 'Rappel livraison')->first();
+    expect($template->status)->toBe(WhatsAppTemplateStatus::DRAFT)
+        ->and($template->bodyVariables())->toBe(['customer_name', 'order_reference']);
+
+    $this->actingAs($user)->post(route('whatsapp.templates.submit', $template))->assertRedirect()->assertSessionHasNoErrors();
+
+    $template->refresh();
+    expect($template->status)->toBe(WhatsAppTemplateStatus::PENDING)->and($template->meta_template_id)->toBe('tpl-9');
+
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/111/message_templates')
+        && $request['name'] === 'rappel_livraison'
+        && $request['components'][0]['text'] === 'Bonjour {{1}}, votre colis {{2}} arrive.'
+        && $request['components'][0]['example']['body_text'][0] === ['Fatima', 'EF-10234']
+        && $request['components'][1]['buttons'][0]['type'] === 'QUICK_REPLY');
+
+    $template->update(['status' => WhatsAppTemplateStatus::APPROVED]);
+
+    $this->actingAs($user)->patch(route('whatsapp.templates.update', $template), [
+        'name' => 'Renamed is ignored',
+        'language' => 'ar',
+        'category' => 'utility',
+        'body' => 'Nouveau texte {{customer_name}}.',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $template->refresh();
+    expect($template->status)->toBe(WhatsAppTemplateStatus::DRAFT)
+        ->and($template->name)->toBe('Rappel livraison')
+        ->and($template->language)->toBe('fr')
+        ->and($template->body)->toBe('Nouveau texte {{customer_name}}.');
+});
+
+test('auto-confirmation settings and automations are saved for the own business only', function () {
+    $user = makeBusinessUser();
+    $other = makeBusinessUser();
+    $account = waAccount($user->business_id);
+    $template = waTemplate($account);
+    $store = makeStore($user->business_id);
+
+    $this->actingAs($user)->patch(route('whatsapp.accounts.update', $account), [
+        'auto_confirmation_enabled' => true,
+        'confirmation_template_id' => $template->id,
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($account->fresh()->auto_confirmation_enabled)->toBeTrue()
+        ->and($account->fresh()->confirmation_template_id)->toBe($template->id);
+
+    $this->actingAs($other)->patch(route('whatsapp.accounts.update', $account), ['auto_confirmation_enabled' => false])
+        ->assertNotFound();
+
+    $this->actingAs($user)->post(route('whatsapp.automations.store'), [
+        'name' => 'Merci après livraison',
+        'trigger' => 'delivered',
+        'template_id' => $template->id,
+        'store_ids' => [$store->id],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $automation = WhatsAppAutomation::withoutGlobalScopes()->first();
+    expect($automation->trigger->value)->toBe('delivered')
+        ->and($automation->templateId())->toBe($template->id)
+        ->and($automation->storeIds())->toBe([$store->id])
+        ->and($automation->flow['nodes'])->toHaveCount(3);
+
+    $this->actingAs($user)->post(route('whatsapp.automations.toggle', $automation))->assertRedirect();
+    expect($automation->fresh()->is_active)->toBeFalse();
+
+    $this->actingAs($other)->delete(route('whatsapp.automations.destroy', $automation))->assertNotFound();
+    expect(WhatsAppAutomation::withoutGlobalScopes()->count())->toBe(1);
+});
+
+test('unlinking disables automations and removes the number', function () {
+    $user = makeBusinessUser();
+    $account = waAccount($user->business_id);
+    $template = waTemplate($account);
+    WhatsAppAutomation::withoutGlobalScopes()->create([
+        'business_id' => $user->business_id,
+        'whatsapp_account_id' => $account->id,
+        'name' => 'x',
+        'trigger' => 'delivered',
+        'flow' => WhatsAppAutomation::linearFlow(WhatsAppAutomationTrigger::DELIVERED, $template->id),
+        'is_active' => true,
+    ]);
+
+    $this->actingAs($user)->delete(route('whatsapp.accounts.destroy', $account))->assertRedirect();
+
+    expect(WhatsAppAccount::withoutGlobalScopes()->count())->toBe(0)
+        ->and(WhatsAppTemplate::withoutGlobalScopes()->count())->toBe(0)
+        ->and(WhatsAppAutomation::withoutGlobalScopes()->count())->toBe(0);
+});

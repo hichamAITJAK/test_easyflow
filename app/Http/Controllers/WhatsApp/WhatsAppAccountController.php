@@ -1,0 +1,100 @@
+<?php
+
+namespace App\Http\Controllers\WhatsApp;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\WhatsApp\UpdateAccountSettingsRequest;
+use App\Models\Business;
+use App\Models\WhatsAppAccount;
+use App\Services\Operations\WhatsApp\WhatsAppAccountService;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Throwable;
+
+class WhatsAppAccountController extends Controller
+{
+    public function __construct(private readonly WhatsAppAccountService $accounts) {}
+
+    /**
+     * Finish Embedded Signup. The browser posts the one-time code and the
+     * ids Meta's signup window messaged it; a developer may instead paste
+     * a token straight from Meta Business Manager.
+     */
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'code' => ['required_without:access_token', 'nullable', 'string', 'max:2000'],
+            'access_token' => ['required_without:code', 'nullable', 'string', 'max:2000'],
+            'waba_id' => ['required', 'string', 'max:64', 'regex:/^\d+$/'],
+            'phone_number_id' => ['required', 'string', 'max:64', 'regex:/^\d+$/'],
+        ]);
+
+        $business = Business::findOrFail($request->user()->business_id);
+
+        try {
+            $account = filled($data['access_token'] ?? null)
+                ? $this->accounts->linkWithToken($business, $data['waba_id'], $data['phone_number_id'], $data['access_token'])
+                : $this->accounts->link($business, $data['code'], $data['waba_id'], $data['phone_number_id']);
+        } catch (RequestException $e) {
+            $detail = $e->response->json('error.message') ?? $e->response->json('error.error_user_msg');
+            Log::warning('WhatsApp link failed for business #'.$business->id.': '.($detail ?? $e->response->status()));
+
+            throw ValidationException::withMessages(['link' => __('Meta refused the link: :detail', ['detail' => $detail ?? __('unknown error')])]);
+        } catch (Throwable $e) {
+            Log::error('WhatsApp link failed for business #'.$business->id.': '.get_class($e));
+
+            throw ValidationException::withMessages(['link' => __('Meta could not be reached. Try again in a moment.')]);
+        }
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => __('WhatsApp number :number linked.', ['number' => $account->display_phone_number ?? '']),
+        ]);
+
+        return back();
+    }
+
+    /**
+     * Auto-confirmation on/off and which templates it uses.
+     */
+    public function update(UpdateAccountSettingsRequest $request, WhatsAppAccount $account): RedirectResponse
+    {
+        abort_unless($account->business_id === $request->user()->business_id, 403);
+
+        $data = $request->validated();
+
+        $account->update([
+            'auto_confirmation_enabled' => (bool) $data['auto_confirmation_enabled'],
+            'confirmation_template_id' => $data['confirmation_template_id'] ?? null,
+            'thank_you_template_id' => $data['thank_you_template_id'] ?? null,
+        ]);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('WhatsApp settings saved.')]);
+
+        return back();
+    }
+
+    public function refresh(Request $request, WhatsAppAccount $account): RedirectResponse
+    {
+        abort_unless($account->business_id === $request->user()->business_id, 403);
+
+        $this->accounts->refresh($account);
+
+        return back();
+    }
+
+    public function destroy(Request $request, WhatsAppAccount $account): RedirectResponse
+    {
+        abort_unless($account->business_id === $request->user()->business_id, 403);
+
+        $this->accounts->unlink($account);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('WhatsApp number unlinked.')]);
+
+        return back();
+    }
+}

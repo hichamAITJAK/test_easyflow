@@ -13,3 +13,4 @@ export type * from './review';
 export type * from './settlement';
 export type * from './store';
 export type * from './ui';
+export type * from './whatsapp';

@@ -1,0 +1,116 @@
+<?php
+
+namespace App\Services\Operations\WhatsApp;
+
+use App\Enums\WhatsAppMessageStatus;
+use App\Models\Order;
+use App\Models\WhatsAppAccount;
+use App\Models\WhatsAppMessage;
+use App\Models\WhatsAppTemplate;
+use App\Services\Connectivity\WhatsApp\WhatsAppCloudClient;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+/**
+ * Sends on behalf of a linked number and logs every message. A failed
+ * send is kept with its error and status FAILED so the order's timeline
+ * shows it, and the order simply stays on the agent path (PRD 13.5).
+ */
+class WhatsAppMessenger
+{
+    public function __construct(private readonly WhatsAppTemplateService $templates) {}
+
+    public function sendTemplate(WhatsAppAccount $account, WhatsAppTemplate $template, Order $order, ?int $automationId = null): WhatsAppMessage
+    {
+        $values = $this->templates->valuesFor($order);
+        $phone = (string) $order->customer_phone;
+
+        $message = $this->log($account, $order, $phone, [
+            'template_id' => $template->id,
+            'automation_id' => $automationId,
+            'type' => 'template',
+            'body' => $this->templates->render($template->body, $values),
+        ]);
+
+        return $this->deliver($message, fn (WhatsAppCloudClient $client): string => $client->sendTemplate(
+            $account->phone_number_id,
+            WhatsAppCloudClient::recipient($phone),
+            WhatsAppTemplateService::metaName($template->name),
+            $template->language,
+            $this->templates->sendComponents($template, $values),
+        ));
+    }
+
+    public function sendText(WhatsAppAccount $account, ?Order $order, string $phone, string $body): WhatsAppMessage
+    {
+        $message = $this->log($account, $order, $phone, ['type' => 'text', 'body' => $body]);
+
+        return $this->deliver($message, fn (WhatsAppCloudClient $client): string => $client->sendText(
+            $account->phone_number_id,
+            WhatsAppCloudClient::recipient($phone),
+            $body,
+        ));
+    }
+
+    /**
+     * @param  array<int, array{id: string, title: string, description?: string}>  $rows
+     */
+    public function sendList(WhatsAppAccount $account, ?Order $order, string $phone, string $body, string $buttonLabel, array $rows): WhatsAppMessage
+    {
+        $message = $this->log($account, $order, $phone, ['type' => 'interactive', 'body' => $body]);
+
+        return $this->deliver($message, fn (WhatsAppCloudClient $client): string => $client->sendList(
+            $account->phone_number_id,
+            WhatsAppCloudClient::recipient($phone),
+            $body,
+            $buttonLabel,
+            $rows,
+        ));
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function log(WhatsAppAccount $account, ?Order $order, string $phone, array $attributes): WhatsAppMessage
+    {
+        return WhatsAppMessage::withoutGlobalScopes()->create([
+            'business_id' => $account->business_id,
+            'whatsapp_account_id' => $account->id,
+            'order_id' => $order?->id,
+            'direction' => WhatsAppMessage::OUTBOUND,
+            'customer_phone' => $phone,
+            'customer_phone_hash' => $order->customer_phone_hash ?? hash('sha256', $phone),
+            'status' => WhatsAppMessageStatus::QUEUED,
+            ...$attributes,
+        ]);
+    }
+
+    /**
+     * @param  callable(WhatsAppCloudClient): string  $send
+     */
+    private function deliver(WhatsAppMessage $message, callable $send): WhatsAppMessage
+    {
+        $account = $message->account()->withoutGlobalScopes()->firstOrFail();
+
+        try {
+            $metaId = $send(WhatsAppCloudClient::forToken($account->access_token));
+
+            $message->forceFill([
+                'meta_message_id' => $metaId !== '' ? $metaId : null,
+                'status' => WhatsAppMessageStatus::SENT,
+                'sent_at' => now(),
+            ])->save();
+        } catch (Throwable $e) {
+            // The token is never in the message; the body may name the
+            // customer, so only the first line of the error is kept.
+            $message->forceFill([
+                'status' => WhatsAppMessageStatus::FAILED,
+                'error' => mb_substr(strtok($e->getMessage(), "\n") ?: get_class($e), 0, 500),
+            ])->save();
+
+            Log::warning("WhatsApp send failed for message #{$message->id} (order #{$message->order_id}): ".get_class($e));
+        }
+
+        return $message;
+    }
+}

@@ -39,6 +39,10 @@ use App\Http\Controllers\SuperAdmin\QueueController;
 use App\Http\Controllers\Tools\ProfitCalculatorController;
 use App\Http\Controllers\Users\DeliveryCashSettlementController;
 use App\Http\Controllers\Users\UserController;
+use App\Http\Controllers\WhatsApp\WhatsAppAccountController;
+use App\Http\Controllers\WhatsApp\WhatsAppAutomationController;
+use App\Http\Controllers\WhatsApp\WhatsAppController;
+use App\Http\Controllers\WhatsApp\WhatsAppTemplateController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -181,6 +185,32 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
         ->name('users.cash-settlements.store');
 
     Route::middleware('can:manage-users')->group(function () {
+        // WhatsApp Business API module (PRD 13): an integration like the
+        // stores and couriers, so it sits beside them under Setup. One
+        // page per concern behind a shared sub-navigation.
+        Route::prefix('whatsapp')->name('whatsapp.')->group(function () {
+            Route::get('/', [WhatsAppController::class, 'numbers'])->name('index');
+            Route::get('/templates', [WhatsAppController::class, 'templates'])->name('templates.index');
+            Route::get('/automations', [WhatsAppController::class, 'automations'])->name('automations.index');
+            Route::get('/campaigns', [WhatsAppController::class, 'campaigns'])->name('campaigns.index');
+            Route::get('/usage', [WhatsAppController::class, 'usage'])->name('usage.index');
+
+            Route::post('/accounts', [WhatsAppAccountController::class, 'store'])->name('accounts.store');
+            Route::patch('/accounts/{account}', [WhatsAppAccountController::class, 'update'])->name('accounts.update');
+            Route::post('/accounts/{account}/refresh', [WhatsAppAccountController::class, 'refresh'])->name('accounts.refresh');
+            Route::delete('/accounts/{account}', [WhatsAppAccountController::class, 'destroy'])->name('accounts.destroy');
+
+            Route::post('/templates', [WhatsAppTemplateController::class, 'store'])->name('templates.store');
+            Route::patch('/templates/{template}', [WhatsAppTemplateController::class, 'update'])->name('templates.update');
+            Route::post('/templates/{template}/submit', [WhatsAppTemplateController::class, 'submit'])->name('templates.submit');
+            Route::delete('/templates/{template}', [WhatsAppTemplateController::class, 'destroy'])->name('templates.destroy');
+
+            Route::post('/automations', [WhatsAppAutomationController::class, 'store'])->name('automations.store');
+            Route::patch('/automations/{automation}', [WhatsAppAutomationController::class, 'update'])->name('automations.update');
+            Route::post('/automations/{automation}/toggle', [WhatsAppAutomationController::class, 'toggle'])->name('automations.toggle');
+            Route::delete('/automations/{automation}', [WhatsAppAutomationController::class, 'destroy'])->name('automations.destroy');
+        });
+
         Route::prefix('stores')->name('stores.')->group(function () {
             Route::get('/', [StoreController::class, 'index'])->name('index');
             Route::get('/create', [StoreController::class, 'create'])->name('create');

@@ -150,4 +150,28 @@ return [
         'access_token' => env('EXPO_ACCESS_TOKEN'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | WhatsApp Business (Meta Cloud API)
+    |--------------------------------------------------------------------------
+    |
+    | One Meta developer app for the whole platform (PRD 13.1). app_secret
+    | signs inbound webhooks (X-Hub-Signature-256) and exchanges the
+    | Embedded Signup code for each business's own token; config_id is the
+    | Embedded Signup configuration shown in the browser; verify_token
+    | answers Meta's one-time webhook subscription handshake.
+    |
+    */
+    'whatsapp' => [
+        'enabled' => (bool) env('WHATSAPP_ENABLED', true),
+        'app_id' => env('WHATSAPP_APP_ID'),
+        'app_secret' => env('WHATSAPP_APP_SECRET'),
+        'config_id' => env('WHATSAPP_CONFIG_ID'),
+        'verify_token' => env('WHATSAPP_VERIFY_TOKEN'),
+        'api_version' => env('WHATSAPP_API_VERSION', 'v21.0'),
+        // Informational only (PRD 13.1): what a Moroccan utility
+        // conversation costs the business at Meta, in USD.
+        'utility_conversation_cost_usd' => (float) env('WHATSAPP_UTILITY_COST_USD', 0.04),
+    ],
+
 ];

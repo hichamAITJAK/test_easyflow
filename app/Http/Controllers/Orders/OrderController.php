@@ -92,6 +92,13 @@ class OrderController extends Controller
             ->when($request->date('date_to'), fn ($query, $date) => $query->whereDate('ordered_at', '<=', $date));
 
         $query = $this->applySearch($query, $request, self::SEARCHABLE, hashColumn: 'customer_phone_hash');
+
+        // A customer who tapped "Edit" on WhatsApp is waiting for a call:
+        // their order leads the agent's queue (PRD 13.5), whatever the sort.
+        if ($user->role === UserRole::CONFIRMATION_AGENT) {
+            $query->orderByDesc('whatsapp_edit_requested');
+        }
+
         $query = $this->applySort($query, $request, self::SORTABLE, default: 'ordered_at');
 
         $orders = $query->paginate($this->resolvePerPage($request))->withQueryString();
@@ -200,6 +207,7 @@ class OrderController extends Controller
             'deliveryAccount.courier',
             'statusEvents' => fn ($query) => $query->with('changedByUser:id,name,role')->latest('created_at'),
             'courierTrackingEvents',
+            'whatsappMessages.template:id,name',
         ])->makeVisible(['customer_name', 'customer_phone', 'customer_phone_secondary', 'customer_address']);
 
         // A change made by the platform's account manager says so beside

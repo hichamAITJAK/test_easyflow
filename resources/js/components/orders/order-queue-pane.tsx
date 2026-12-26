@@ -489,13 +489,13 @@ function PaneBody({
     return (
         <div ref={paneRef} className="@container flex h-full flex-col">
             {/* ============ header ============ */}
-            <header className="flex flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3">
+            <header className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-4 py-2.5">
                 {onBack && (
                     <Button
                         type="button"
                         variant="outline"
                         size="icon"
-                        className="size-10 shrink-0 rounded-[10px] lg:hidden"
+                        className="size-9 shrink-0 rounded-[10px] lg:hidden"
                         aria-label={t('Back to queue')}
                         onClick={onBack}
                     >
@@ -505,7 +505,7 @@ function PaneBody({
                 <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                         <h2
-                            className="truncate text-xl leading-tight font-bold"
+                            className="truncate text-base leading-tight font-bold"
                             title={order.customer_name ?? undefined}
                         >
                             {order.customer_name ?? t('Unnamed customer')}
@@ -534,7 +534,7 @@ function PaneBody({
                             </Tag>
                         )}
                     </div>
-                    <p className="mt-0.5 truncate text-[13px] text-muted-foreground">
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
                         <span className="font-mono">
                             {order.reference ?? `#${order.id}`}
                         </span>
@@ -554,12 +554,12 @@ function PaneBody({
                 </div>
 
                 {waiting && (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-warning/15 px-3 py-1.5 text-[13px] font-semibold text-warning-text">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-warning/15 px-2.5 py-1 text-xs font-semibold text-warning-text">
                         <Clock className="size-3.5" aria-hidden />
                         {waiting}
                     </span>
                 )}
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1.5 text-[13px] font-semibold text-primary">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
                     {t(confirmationStatusLabels[status])}
                 </span>
 
@@ -569,7 +569,7 @@ function PaneBody({
                             type="button"
                             variant="outline"
                             size="icon"
-                            className="size-10 shrink-0 rounded-[10px]"
+                            className="size-9 shrink-0 rounded-[10px]"
                             aria-label={t('More actions')}
                         >
                             <MoreHorizontal />
@@ -625,29 +625,29 @@ function PaneBody({
             </header>
 
             {/* ============ content ============ */}
-            <div className="min-h-0 flex-1 overflow-y-auto bg-muted/40 p-3 @2xl:p-5">
-                <div className="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] @4xl:gap-5">
+            <div className="min-h-0 flex-1 overflow-y-auto bg-muted/40 p-3 @2xl:p-4">
+                <div className="grid items-start gap-3 @4xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] @4xl:gap-4">
                     {/* -------- the call -------- */}
-                    <div className="grid min-w-0 gap-4 @4xl:gap-5">
-                        <section className="rounded-2xl border bg-card p-4 @2xl:p-5">
+                    <div className="grid min-w-0 gap-3 @4xl:gap-4">
+                        <section className="rounded-xl border bg-card p-3.5 @2xl:p-4">
                             <StepTitle step={1}>
                                 {t('Call the customer')}
                             </StepTitle>
-                            <div className="flex flex-wrap items-center gap-4">
-                                <div className="flex-[1_1_220px]">
-                                    <p className="text-[13px] text-muted-foreground">
+                            <div className="flex flex-wrap items-center gap-3">
+                                <div className="flex-[1_1_200px]">
+                                    <p className="text-xs text-muted-foreground">
                                         {t('Phone')}
                                     </p>
                                     {order.customer_phone ? (
                                         <div className="flex items-center gap-1">
-                                            <span className="text-[26px] leading-tight font-bold tracking-wide tabular-nums">
+                                            <span className="text-xl leading-tight font-bold tracking-wide tabular-nums">
                                                 {order.customer_phone}
                                             </span>
                                             <Button
                                                 type="button"
                                                 variant="ghost"
                                                 size="icon"
-                                                className="size-9 text-muted-foreground"
+                                                className="size-8 text-muted-foreground"
                                                 aria-label={t('Copy phone')}
                                                 onClick={copyPhone}
                                             >
@@ -660,7 +660,7 @@ function PaneBody({
                                         </p>
                                     )}
                                     {order.customer_phone_secondary && (
-                                        <p className="text-[13px] text-muted-foreground tabular-nums">
+                                        <p className="text-xs text-muted-foreground tabular-nums">
                                             {t('Second phone')}{' '}
                                             <a
                                                 href={`tel:${order.customer_phone_secondary.replace(/[^\d+]/g, '')}`}
@@ -671,7 +671,7 @@ function PaneBody({
                                         </p>
                                     )}
                                 </div>
-                                <div className="flex flex-[1_1_280px] gap-2.5">
+                                <div className="flex flex-[1_1_240px] gap-2">
                                     {/* Tinted, not filled: WhatsApp carries
                                         a real brand colour, and a second
                                         saturated block beside it would
@@ -680,13 +680,13 @@ function PaneBody({
                                         <Button
                                             asChild
                                             variant="outline"
-                                            className="h-[52px] flex-1 rounded-xl border-info/30 bg-info/10 text-[15px] font-semibold text-info-text hover:bg-info/15 hover:text-info-text"
+                                            className="h-10 flex-1 rounded-[10px] border-info/30 bg-info/10 text-sm font-semibold text-info-text hover:bg-info/15 hover:text-info-text"
                                         >
                                             <a
                                                 ref={callLinkRef}
                                                 href={`tel:${digits}`}
                                             >
-                                                <Phone className="size-[17px]" />
+                                                <Phone className="size-4" />
                                                 {t('Call')}
                                                 <Kbd aria-hidden>C</Kbd>
                                             </a>
@@ -695,10 +695,10 @@ function PaneBody({
                                         <Button
                                             type="button"
                                             variant="outline"
-                                            className="h-[52px] flex-1 rounded-xl"
+                                            className="h-10 flex-1 rounded-[10px]"
                                             disabled
                                         >
-                                            <Phone className="size-[17px]" />
+                                            <Phone className="size-4" />
                                             {t('Call')}
                                         </Button>
                                     )}
@@ -707,7 +707,7 @@ function PaneBody({
                                     {whatsappNumber ? (
                                         <Button
                                             asChild
-                                            className="h-[52px] flex-1 rounded-xl bg-[#25D366] text-[15px] font-semibold text-neutral-950 hover:bg-[#1EBE5A] focus-visible:ring-[#25D366]/40"
+                                            className="h-10 flex-1 rounded-[10px] bg-[#25D366] text-sm font-semibold text-neutral-950 hover:bg-[#1EBE5A] focus-visible:ring-[#25D366]/40"
                                         >
                                             <a
                                                 ref={whatsappLinkRef}
@@ -729,7 +729,7 @@ function PaneBody({
                                         <Button
                                             type="button"
                                             variant="outline"
-                                            className="h-[52px] flex-1 rounded-xl"
+                                            className="h-10 flex-1 rounded-[10px]"
                                             disabled
                                         >
                                             <WhatsAppIcon />
@@ -739,12 +739,12 @@ function PaneBody({
                                 </div>
                             </div>
 
-                            <div className="mt-4 grid gap-3 @lg:grid-cols-2">
-                                <div className="rounded-xl border bg-muted/40 p-3.5">
+                            <div className="mt-3 grid gap-2.5 @lg:grid-cols-2">
+                                <div className="rounded-[10px] border bg-muted/40 p-3">
                                     <p className="text-xs font-medium text-muted-foreground">
                                         {t('Call attempts')}
                                     </p>
-                                    <p className="mt-0.5 text-[22px] leading-tight font-bold tabular-nums">
+                                    <p className="mt-0.5 text-lg leading-tight font-bold tabular-nums">
                                         {attempts?.count ?? 0}
                                     </p>
                                     <p className="text-xs text-muted-foreground">
@@ -763,7 +763,7 @@ function PaneBody({
                                         </p>
                                     )}
                                 </div>
-                                <div className="rounded-xl border bg-muted/40 p-3.5">
+                                <div className="rounded-[10px] border bg-muted/40 p-3">
                                     <div className="flex items-baseline justify-between gap-2">
                                         <p className="text-xs font-medium text-muted-foreground">
                                             {t('Customer history')}
@@ -847,7 +847,7 @@ function PaneBody({
                                             </p>
                                         </>
                                     ) : (
-                                        <p className="mt-2 text-[13px] font-semibold">
+                                        <p className="mt-2 text-xs font-semibold">
                                             {t('First order from this number')}
                                         </p>
                                     )}
@@ -863,9 +863,9 @@ function PaneBody({
                     </div>
 
                     {/* -------- the order -------- */}
-                    <div className="grid min-w-0 gap-4 @4xl:gap-5">
-                        <section className="overflow-hidden rounded-2xl border bg-card">
-                            <div className="flex items-center justify-between gap-3 border-b px-4 py-3.5 @2xl:px-5">
+                    <div className="grid min-w-0 gap-3 @4xl:gap-4">
+                        <section className="overflow-hidden rounded-xl border bg-card">
+                            <div className="flex items-center justify-between gap-3 border-b px-3.5 py-2.5 @2xl:px-4">
                                 <span className="text-xs font-semibold tracking-[0.05em] text-muted-foreground uppercase">
                                     {t('Order')}
                                 </span>
@@ -889,7 +889,7 @@ function PaneBody({
                             </div>
 
                             {items.length === 0 ? (
-                                <p className="px-5 py-4 text-[13px] text-muted-foreground">
+                                <p className="px-4 py-3 text-[13px] text-muted-foreground">
                                     {t('No products on this order.')}
                                 </p>
                             ) : (
@@ -903,9 +903,9 @@ function PaneBody({
                                         return (
                                             <li
                                                 key={item.id}
-                                                className="flex items-start gap-3.5 border-b px-4 py-4 last:border-0 @2xl:px-5"
+                                                className="flex items-start gap-3 border-b px-3.5 py-3 last:border-0 @2xl:px-4"
                                             >
-                                                <Avatar className="size-16 flex-none rounded-xl border">
+                                                <Avatar className="size-12 flex-none rounded-[10px] border">
                                                     <AvatarImage
                                                         src={
                                                             item.product
@@ -915,7 +915,7 @@ function PaneBody({
                                                         alt=""
                                                         className="object-cover"
                                                     />
-                                                    <AvatarFallback className="rounded-xl bg-primary/10 text-sm text-primary">
+                                                    <AvatarFallback className="rounded-[10px] bg-primary/10 text-[13px] text-primary">
                                                         {item.product_name_snapshot
                                                             .slice(0, 2)
                                                             .toUpperCase()}
@@ -923,7 +923,7 @@ function PaneBody({
                                                 </Avatar>
                                                 <div className="min-w-0 flex-1">
                                                     <p
-                                                        className="text-[15px] leading-snug font-semibold"
+                                                        className="text-sm leading-snug font-semibold"
                                                         dir="auto"
                                                     >
                                                         {
@@ -933,7 +933,7 @@ function PaneBody({
                                                     {(item.variant
                                                         ?.option_values
                                                         ?.length ?? 0) > 0 && (
-                                                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                                        <div className="mt-1 flex flex-wrap gap-1">
                                                             {item.variant?.option_values?.map(
                                                                 (value) => (
                                                                     <span
@@ -941,7 +941,7 @@ function PaneBody({
                                                                             value.id
                                                                         }
                                                                         dir="auto"
-                                                                        className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[13px] font-semibold text-primary"
+                                                                        className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary"
                                                                     >
                                                                         {value
                                                                             .option
@@ -953,7 +953,7 @@ function PaneBody({
                                                             )}
                                                         </div>
                                                     )}
-                                                    <p className="mt-1.5 text-xs text-muted-foreground">
+                                                    <p className="mt-1 text-xs text-muted-foreground">
                                                         {item.sku_snapshot &&
                                                             `${t('SKU')} ${item.sku_snapshot}`}
                                                         {item.sku_snapshot &&
@@ -983,7 +983,7 @@ function PaneBody({
                                                     </p>
                                                 </div>
                                                 <div className="text-right">
-                                                    <p className="text-base font-bold tabular-nums">
+                                                    <p className="text-sm font-bold tabular-nums">
                                                         × {item.quantity}
                                                     </p>
                                                     <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
@@ -1000,7 +1000,7 @@ function PaneBody({
                                 </ul>
                             )}
 
-                            <dl className="grid gap-1.5 border-t bg-muted/40 px-4 py-3.5 text-muted-foreground @2xl:px-5">
+                            <dl className="grid gap-1 border-t bg-muted/40 px-3.5 py-2.5 text-[13px] text-muted-foreground @2xl:px-4">
                                 <div className="flex justify-between">
                                     <dt>{t('Products')}</dt>
                                     <dd className="tabular-nums">
@@ -1017,13 +1017,13 @@ function PaneBody({
                                     </div>
                                 )}
                             </dl>
-                            <div className="flex items-baseline justify-between gap-3 bg-primary px-4 py-4 text-primary-foreground @2xl:px-5">
-                                <span className="font-semibold">
+                            <div className="flex items-baseline justify-between gap-3 bg-primary px-3.5 py-3 text-primary-foreground @2xl:px-4">
+                                <span className="text-sm font-semibold">
                                     {t('Total to collect')}
                                 </span>
-                                <span className="text-[28px] leading-none font-bold tabular-nums">
+                                <span className="text-[22px] leading-none font-bold tabular-nums">
                                     {money(order.total_amount)}{' '}
-                                    <small className="text-sm font-medium opacity-80">
+                                    <small className="text-[13px] font-medium opacity-80">
                                         MAD
                                     </small>
                                 </span>
@@ -1036,29 +1036,29 @@ function PaneBody({
                             onSave={saveDetails}
                         />
 
-                        <section className="rounded-2xl border bg-card">
+                        <section className="rounded-xl border bg-card">
                             <Tabs defaultValue="notes" className="gap-0">
                                 <TabsList
                                     variant="line"
-                                    className="h-11 w-full justify-start gap-1 border-b px-3"
+                                    className="h-10 w-full justify-start gap-1 border-b px-3"
                                 >
-                                    <TabsTrigger value="notes" className="h-11">
+                                    <TabsTrigger value="notes" className="h-10">
                                         {t('Notes')}
                                     </TabsTrigger>
                                     <TabsTrigger
                                         value="history"
-                                        className="h-11"
+                                        className="h-10"
                                     >
                                         {t('History')} · {events.length}
                                     </TabsTrigger>
                                     <TabsTrigger
                                         value="courier"
-                                        className="h-11"
+                                        className="h-10"
                                     >
                                         {t('Courier')}
                                     </TabsTrigger>
                                 </TabsList>
-                                <TabsContent value="notes" className="p-4">
+                                <TabsContent value="notes" className="p-3.5">
                                     <SavedField
                                         multiline
                                         aria-label={t('Order notes')}
@@ -1074,7 +1074,7 @@ function PaneBody({
                                         }
                                     />
                                 </TabsContent>
-                                <TabsContent value="history" className="p-4">
+                                <TabsContent value="history" className="p-3.5">
                                     {events.length === 0 ? (
                                         <p className="text-center text-[13px] text-muted-foreground">
                                             {t('No status change yet.')}
@@ -1132,7 +1132,7 @@ function PaneBody({
                                         </ol>
                                     )}
                                 </TabsContent>
-                                <TabsContent value="courier" className="p-4">
+                                <TabsContent value="courier" className="p-3.5">
                                     {!shipped ? (
                                         <p className="text-center text-[13px] text-muted-foreground">
                                             {t(
@@ -1235,7 +1235,7 @@ function PaneBody({
                 )}
 
                 {locked || shipped ? (
-                    <p className="flex items-center gap-2.5 px-4 py-4 text-[13px] text-muted-foreground @2xl:px-5">
+                    <p className="flex items-center gap-2.5 px-4 py-3 text-[13px] text-muted-foreground @2xl:px-5">
                         <Truck className="size-4 flex-none" aria-hidden />
                         {locked
                             ? t('Delivered orders are closed to changes.')
@@ -1244,20 +1244,20 @@ function PaneBody({
                               )}
                     </p>
                 ) : (
-                    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3.5 @2xl:px-5">
-                        <div className="flex-[0_0_auto] @5xl:w-[200px]">
-                            <div className="flex items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2.5 @2xl:px-5">
+                        <div className="flex-[0_0_auto] @5xl:w-[180px]">
+                            <div className="flex items-center gap-2">
                                 <StepDot>3</StepDot>
-                                <span className="font-bold">
+                                <span className="text-sm font-bold">
                                     {t('Result of the call')}
                                 </span>
                             </div>
-                            <p className="mt-1 ml-[38px] hidden text-xs text-muted-foreground @5xl:block">
+                            <p className="mt-0.5 ml-[32px] hidden text-xs text-muted-foreground @5xl:block">
                                 {t('Pick what happened. One tap saves it.')}
                             </p>
                         </div>
-                        <div className="grid min-w-0 flex-[1_1_520px] gap-2.5">
-                            <div className="flex flex-wrap items-center gap-2">
+                        <div className="grid min-w-0 flex-[1_1_480px] gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
                                 <RowName className="text-warning-text">
                                     {t('Not reached')}
                                 </RowName>
@@ -1273,7 +1273,7 @@ function PaneBody({
                                     />
                                 ))}
                             </div>
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
                                 <RowName className="text-primary">
                                     {t('Answered')}
                                 </RowName>
@@ -1315,11 +1315,11 @@ function PaneBody({
                                 {status === 'confirmed' && onCreateShipment ? (
                                     <Button
                                         type="button"
-                                        className="h-11 flex-[1_1_100%] rounded-[10px] px-6 text-[15px] font-bold @md:flex-none"
+                                        className="h-9 flex-[1_1_100%] rounded-[9px] px-5 text-sm font-bold @md:flex-none"
                                         disabled={updating || order.is_test}
                                         onClick={() => onCreateShipment(order)}
                                     >
-                                        <Truck className="size-[17px]" />
+                                        <Truck className="size-4" />
                                         {t('Create shipment')}
                                     </Button>
                                 ) : (
@@ -1478,15 +1478,15 @@ function CheckWithCustomer({
     const done = points.filter((point) => checked[point.id]).length;
 
     return (
-        <section className="rounded-2xl border bg-card p-4 @2xl:p-5">
-            <div className="mb-1.5 flex items-center gap-2.5">
+        <section className="rounded-xl border bg-card p-3.5 @2xl:p-4">
+            <div className="mb-1 flex items-center gap-2">
                 <StepDot>2</StepDot>
-                <h3 className="flex-1 text-base font-bold">
+                <h3 className="flex-1 text-sm font-bold">
                     {t('Check with the customer')}
                 </h3>
                 <span
                     className={cn(
-                        'text-[13px] font-semibold tabular-nums',
+                        'text-xs font-semibold tabular-nums',
                         done === points.length
                             ? 'text-success-text'
                             : 'text-muted-foreground',
@@ -1498,21 +1498,21 @@ function CheckWithCustomer({
                     })}
                 </span>
             </div>
-            <p className="mb-3.5 ml-[38px] text-[13px] text-muted-foreground">
+            <p className="mb-2.5 ml-[32px] text-xs text-muted-foreground">
                 {t('Tick each point while you talk.')}
             </p>
-            <div className="grid gap-2.5 @lg:grid-cols-2">
+            <div className="grid gap-2 @lg:grid-cols-2">
                 {points.map((point) => (
                     <label
                         key={point.id}
                         className={cn(
-                            'flex cursor-pointer items-start gap-2.5 rounded-xl border p-3',
+                            'flex cursor-pointer items-start gap-2 rounded-[10px] border p-2.5',
                             checked[point.id] &&
                                 'border-primary/30 bg-primary/10',
                         )}
                     >
                         <Checkbox
-                            className="mt-0.5 size-5"
+                            className="mt-0.5 size-4"
                             checked={checked[point.id] === true}
                             onCheckedChange={(value) =>
                                 setChecked((current) => ({
@@ -1522,7 +1522,7 @@ function CheckWithCustomer({
                             }
                         />
                         <span className="min-w-0">
-                            <span className="block font-semibold">
+                            <span className="block text-[13px] font-semibold">
                                 {point.title}
                             </span>
                             <span
@@ -1536,12 +1536,12 @@ function CheckWithCustomer({
                 ))}
             </div>
 
-            <div className="my-[18px] h-px bg-border" />
-            <p className="mb-2.5 text-xs font-semibold tracking-[0.05em] text-muted-foreground uppercase">
+            <div className="my-3.5 h-px bg-border" />
+            <p className="mb-2 text-[11px] font-semibold tracking-[0.05em] text-muted-foreground uppercase">
                 {t('Delivery details')}
             </p>
             {disabled && (
-                <p className="mb-2.5 text-[13px] text-muted-foreground">
+                <p className="mb-2 text-xs text-muted-foreground">
                     {t(
                         'This order is shipped: these details can no longer be changed here.',
                     )}
@@ -1549,7 +1549,7 @@ function CheckWithCustomer({
             )}
             <fieldset
                 disabled={disabled}
-                className="grid gap-3 @lg:grid-cols-2"
+                className="grid gap-2.5 @lg:grid-cols-2"
             >
                 <div className="@lg:col-span-2">
                     <FieldLabel
@@ -1623,7 +1623,7 @@ function CheckWithCustomer({
                     >
                         <SelectTrigger
                             id="queue-time"
-                            className="h-11 w-full rounded-[10px]"
+                            className="h-9 w-full rounded-[10px]"
                         >
                             <SelectValue />
                         </SelectTrigger>
@@ -1671,10 +1671,12 @@ function ParcelOptions({
         <Collapsible
             open={open}
             onOpenChange={setOpen}
-            className="rounded-2xl border bg-card px-4 @2xl:px-5"
+            className="rounded-xl border bg-card px-3.5 @2xl:px-4"
         >
-            <CollapsibleTrigger className="flex min-h-14 w-full items-center justify-between gap-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-                <span className="font-semibold">{t('Parcel options')}</span>
+            <CollapsibleTrigger className="flex min-h-11 w-full items-center justify-between gap-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+                <span className="text-sm font-semibold">
+                    {t('Parcel options')}
+                </span>
                 <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground">
                     <span className="truncate">{summary}</span>
                     <ChevronDown
@@ -1773,8 +1775,8 @@ function TimeDrawer({
     };
 
     return (
-        <div className="border-b px-4 pt-3.5 pb-3 @2xl:px-5">
-            <p className="mb-2 font-semibold">
+        <div className="border-b px-4 pt-3 pb-2.5 @2xl:px-5">
+            <p className="mb-2 text-sm font-semibold">
                 {callback
                     ? t('Callback: when should you call back?')
                     : t('Confirmed (follow-up): when do you check again?')}
@@ -1792,7 +1794,7 @@ function TimeDrawer({
                         key={choice.label}
                         type="button"
                         aria-pressed={picked === index}
-                        className="h-10 rounded-full border bg-card px-3.5 font-semibold outline-none hover:border-primary/40 focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                        className="h-9 rounded-full border bg-card px-3 text-[13px] font-semibold outline-none hover:border-primary/40 focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
                         onClick={() => {
                             setPicked(picked === index ? null : index);
                             setCustom('');
@@ -1812,20 +1814,22 @@ function TimeDrawer({
                         setCustom(event.target.value);
                         setPicked(null);
                     }}
-                    className="h-10 w-[220px] rounded-[10px]"
+                    className="h-9 w-[200px] rounded-[10px]"
                 />
                 <span className="flex-1" />
                 <Button
                     type="button"
                     variant="outline"
-                    className="h-10 rounded-[10px]"
+                    size="sm"
+                    className="h-9 rounded-[9px]"
                     onClick={onClose}
                 >
                     {t('Go back')}
                 </Button>
                 <Button
                     type="button"
-                    className="h-10 rounded-[10px] font-semibold"
+                    size="sm"
+                    className="h-9 rounded-[9px] font-semibold"
                     disabled={saving}
                     onClick={save}
                 >
@@ -1868,16 +1872,16 @@ function OutcomeButton({
             aria-keyshortcuts={STATUS_KEYS[status]}
             onClick={() => onChoose(status)}
             className={cn(
-                'inline-flex h-11 items-center gap-2 rounded-[10px] border px-3 font-semibold transition-[filter,background-color] outline-none hover:brightness-[0.97] focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60',
+                'inline-flex h-9 items-center gap-1.5 rounded-[9px] border px-2.5 text-[13px] font-semibold transition-[filter,background-color] outline-none hover:brightness-[0.97] focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60',
                 tone === 'amber' &&
-                    'h-10 border-warning/40 bg-warning/10 text-warning-text',
+                    'h-8 border-warning/40 bg-warning/10 text-warning-text',
                 tone === 'red' &&
                     'border-destructive/30 bg-card text-destructive-text',
                 tone === 'plain' && 'bg-card',
                 tone === 'soft' &&
-                    'border-primary/30 bg-primary/10 px-3.5 text-primary',
+                    'border-primary/30 bg-primary/10 px-3 text-primary',
                 tone === 'main' &&
-                    'flex-[1_1_100%] justify-center border-transparent bg-primary px-6 text-[15px] font-bold text-primary-foreground @md:flex-none',
+                    'flex-[1_1_100%] justify-center border-transparent bg-primary px-5 text-sm font-bold text-primary-foreground @md:flex-none',
                 isCurrent &&
                     'ring-2 ring-primary ring-offset-1 ring-offset-card',
             )}
@@ -1976,7 +1980,7 @@ function SavedField({
             {...shared}
             rows={3}
             onChange={(event) => setDraft(event.target.value)}
-            className={cn('min-h-[84px]', shared.className)}
+            className={cn('min-h-[72px]', shared.className)}
         />
     ) : (
         <Input
@@ -1987,7 +1991,7 @@ function SavedField({
                     event.currentTarget.blur();
                 }
             }}
-            className={cn('h-11', shared.className)}
+            className={cn('h-9', shared.className)}
         />
     );
 }
@@ -2006,7 +2010,7 @@ function FieldLabel({
     return (
         <Label
             htmlFor={htmlFor}
-            className="mb-1 block text-[13px] font-medium text-foreground/80"
+            className="mb-1 block text-xs font-medium text-foreground/80"
         >
             {children}
             {changed && (
@@ -2020,7 +2024,7 @@ function FieldLabel({
 
 function StepDot({ children }: { children: React.ReactNode }) {
     return (
-        <span className="flex size-7 flex-none items-center justify-center rounded-full bg-primary text-[13px] font-bold text-primary-foreground">
+        <span className="flex size-6 flex-none items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
             {children}
         </span>
     );
@@ -2034,9 +2038,9 @@ function StepTitle({
     children: React.ReactNode;
 }) {
     return (
-        <div className="mb-4 flex items-center gap-2.5">
+        <div className="mb-3 flex items-center gap-2">
             <StepDot>{step}</StepDot>
-            <h3 className="text-base font-bold">{children}</h3>
+            <h3 className="text-sm font-bold">{children}</h3>
         </div>
     );
 }
@@ -2051,7 +2055,7 @@ function RowName({
     return (
         <span
             className={cn(
-                'w-full text-xs font-semibold tracking-[0.05em] uppercase @3xl:w-[104px]',
+                'w-full text-[11px] font-semibold tracking-[0.05em] uppercase @3xl:w-[92px]',
                 className,
             )}
         >

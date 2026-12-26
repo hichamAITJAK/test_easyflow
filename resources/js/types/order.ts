@@ -179,6 +179,10 @@ export type Order = {
     courier_tracking_events?: CourierTrackingEvent[];
     is_duplicate_flagged: boolean;
     is_blacklist_flagged: boolean;
+    /** The customer tapped "Edit" on WhatsApp and waits for a call. */
+    whatsapp_edit_requested?: boolean;
+    /** On the full detail: WhatsApp messages exchanged with the customer, oldest first. */
+    whatsapp_messages?: import('./whatsapp').WhatsAppMessage[];
     is_test: boolean;
     courier_tracking_number: string | null;
     courier_slug: string | null;
