@@ -2,11 +2,16 @@
 
 namespace App\Http\Controllers\WhatsApp;
 
+use App\Enums\WhatsAppMessageStatus;
+use App\Enums\WhatsAppTemplateStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\WhatsApp\UpdateAccountSettingsRequest;
 use App\Models\Business;
+use App\Models\Store;
 use App\Models\WhatsAppAccount;
+use App\Models\WhatsAppTemplate;
 use App\Services\Operations\WhatsApp\WhatsAppAccountService;
+use App\Services\Operations\WhatsApp\WhatsAppMessenger;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -131,6 +136,52 @@ class WhatsAppAccountController extends Controller
         $this->accounts->assignStores($account, array_map('intval', $data['store_ids']));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Store assignment saved.')]);
+
+        return back();
+    }
+
+    /**
+     * The other way round: which number one store sends from.
+     */
+    public function assignNumber(Request $request, Store $store): RedirectResponse
+    {
+        $businessId = $request->user()->business_id;
+        abort_unless($store->business_id === $businessId, 403);
+
+        $data = $request->validate([
+            'whatsapp_account_id' => ['present', 'nullable', 'integer', Rule::exists('whatsapp_accounts', 'id')->where('business_id', $businessId)],
+        ]);
+
+        $this->accounts->assignNumber($store, WhatsAppAccount::whereKey($data['whatsapp_account_id'])->first());
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Store assignment saved.')]);
+
+        return back();
+    }
+
+    /**
+     * An approved template to the team's own phone, to see it arrive.
+     */
+    public function test(Request $request, WhatsAppAccount $account, WhatsAppMessenger $messenger): RedirectResponse
+    {
+        abort_unless($account->business_id === $request->user()->business_id, 403);
+
+        $data = $request->validate([
+            'phone' => ['required', 'string', 'max:24', 'regex:/^\+?\d[\d\s-]{7,}$/'],
+            'template_id' => ['required', 'integer', Rule::exists('whatsapp_templates', 'id')
+                ->where('whatsapp_account_id', $account->id)
+                ->where('status', WhatsAppTemplateStatus::APPROVED->value)],
+        ], [
+            'phone.regex' => __('Enter a phone number, such as 06 12 34 56 78 or +212 612 345 678.'),
+        ]);
+
+        $message = $messenger->sendTest($account, WhatsAppTemplate::whereKey($data['template_id'])->firstOrFail(), $data['phone']);
+
+        if ($message->status === WhatsAppMessageStatus::FAILED) {
+            throw ValidationException::withMessages(['phone' => __('Meta did not accept the message. Check the phone number, and that this number can send.')]);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Test message sent.')]);
 
         return back();
     }

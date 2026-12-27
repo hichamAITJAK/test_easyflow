@@ -786,10 +786,13 @@ module provides a visual automation builder and bulk campaigns.
 **Billing model (decided)**: no subscription, no resale, no wallet. Each
 tenant links **their own Meta Business account** and puts **their own
 card** in their Meta Business Manager. Meta bills the tenant directly
-(~$0.04 per utility conversation in Morocco; a conversation is a 24-hour
-window opened by a template). EasyFlow stores no money and takes no
-margin; it only shows an informational usage counter (messages sent,
-estimated Meta cost per month) so the owner understands their Meta bill.
+for each delivered message. Prices for Morocco since 1 October 2026:
+~$0.023 utility, ~$0.0414 marketing, ~$0.023 for a bot answer that is not
+a template, after 1,000 free ones per number each month. A utility
+message inside the customer's 24-hour window is no longer free. The
+prices live in `config/services.php` (`whatsapp.cost_usd`). EasyFlow
+stores no money and takes no margin; it estimates the bill in USD, from
+what Meta says about each message when it does (13.11).
 
 Provider: **official Meta WhatsApp Cloud API** only. Unofficial gateways
 are excluded (ban risk, no buttons, no template approval).
@@ -828,6 +831,18 @@ Rules:
   the current tier and Meta's displayed quality rating per number.
 - Unlinking a number disables every automation and scheduled send bound
   to it (with a confirmation dialog listing them).
+
+**Numbers page**: alerts first (expired token, low quality, 80% of the
+daily limit used, draft templates), then a card per number: quality,
+customers reached over the last 24 hours against Meta's limit, templates
+by status, active automations, its stores. Below, each store picks its
+number; without one it uses the default.
+
+**A number's page** ("Manage"), over 24 hours, 7 or 30 days: automations,
+messages sent, delivery rate and cost, each against the period before; a
+chart by hour, six hours or day (all messages or one automation); its
+templates with a preview, its automations and auto-confirmation. A test
+message sends an approved template to any phone; its buttons do nothing.
 
 ### 13.4 Templates (UC-W2)
 
@@ -975,7 +990,8 @@ campaigns (not from transactional order messages).
   rejection_reason.
 - **`whatsapp_messages`** — order_id nullable, customer phone,
   account_id, direction, template_id nullable, meta message id, status
-  (queued/sent/delivered/read/failed), error, conversation id, campaign
+  (queued/sent/delivered/read/failed), error, conversation id,
+  billing_category, billed, campaign
   or automation provenance.
 - **`whatsapp_automations`** — name, flow (json graph), is_active,
   sent_count.
@@ -1013,7 +1029,20 @@ changes carry no agent id and earn no commission).
 - **Phase 3**: campaigns (wizard, throttling, stats), opt-out handling,
   keyword automations on free text.
 
-### 13.11 Open items
+### 13.11 Usage page (UC-W7)
+
+- Period (7 days, 30 days, this month, last month), number and store
+  filters; CSV export of the same rows.
+- Sent, delivered, read, button replies, orders confirmed on WhatsApp and
+  estimated cost, each against the period before; messages or cost by
+  day; tables by category, template and number.
+- Monthly budget (USD) for the whole business: spent, expected at the end
+  of the month, and the day it runs out. It warns, it never stops a
+  message.
+- `whatsapp_messages.billing_category` and `billed` keep what Meta's
+  status webhook says; without it the category's price is assumed.
+
+### 13.12 Open items
 
 - Final default templates' wording (AR/FR) and which is pre-enabled.
 - The no-reply window default before the order returns to agents.

@@ -1,5 +1,4 @@
 import { router } from '@inertiajs/react';
-import { KeyRound } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -9,7 +8,6 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
-    DialogTrigger,
 } from '@/components/ui/dialog';
 import {
     Field,
@@ -24,19 +22,17 @@ import { token as replaceToken } from '@/routes/whatsapp/accounts';
 import type { WhatsAppAccount } from '@/types';
 
 /** A new token for a linked number, checked with Meta before it is kept. */
-export function ReplaceTokenDialog({ account }: { account: WhatsAppAccount }) {
+export function ReplaceTokenDialog({
+    account,
+    onClose,
+}: {
+    account: WhatsAppAccount;
+    onClose: () => void;
+}) {
     const { t } = useTranslation();
-    const [open, setOpen] = useState(false);
     const [value, setValue] = useState('');
     const [error, setError] = useState<string>();
     const [processing, setProcessing] = useState(false);
-
-    const change = (next: boolean) => {
-        setOpen(next);
-        // The token never lingers in a closed dialog.
-        setValue('');
-        setError(undefined);
-    };
 
     const submit = (event: React.FormEvent) => {
         event.preventDefault();
@@ -47,7 +43,7 @@ export function ReplaceTokenDialog({ account }: { account: WhatsAppAccount }) {
             { access_token: value.trim() },
             {
                 preserveScroll: true,
-                onSuccess: () => change(false),
+                onSuccess: onClose,
                 onError: (errors) => setError(errors.access_token),
                 onFinish: () => setProcessing(false),
             },
@@ -55,21 +51,7 @@ export function ReplaceTokenDialog({ account }: { account: WhatsAppAccount }) {
     };
 
     return (
-        <Dialog open={open} onOpenChange={change}>
-            <DialogTrigger asChild>
-                <Button
-                    type="button"
-                    variant={
-                        account.status === 'token_invalid'
-                            ? 'default'
-                            : 'outline'
-                    }
-                    size="sm"
-                >
-                    <KeyRound className="size-4" />
-                    {t('Replace token')}
-                </Button>
-            </DialogTrigger>
+        <Dialog open onOpenChange={onClose}>
             <DialogContent>
                 <form onSubmit={submit} className="space-y-5">
                     <DialogHeader>

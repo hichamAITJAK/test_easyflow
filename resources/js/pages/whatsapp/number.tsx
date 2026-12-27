@@ -1,200 +1,357 @@
-import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft, FileText, Workflow } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Head, Link, router } from '@inertiajs/react';
+import { Download, Plus, Store } from 'lucide-react';
+import { useState } from 'react';
+import { PILL_TABS_LIST, PILL_TABS_TRIGGER } from '@/components/pill-tabs';
+import { Badge } from '@/components/ui/badge';
 import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
+    Breadcrumb,
+    BreadcrumbItem,
+    BreadcrumbLink,
+    BreadcrumbList,
+    BreadcrumbPage,
+    BreadcrumbSeparator,
+} from '@/components/ui/breadcrumb';
+import { Button } from '@/components/ui/button';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AutoConfirmationCard } from '@/components/whatsapp/auto-confirmation-card';
-import { NumberCard } from '@/components/whatsapp/number-card';
-import { TemplateStatusBadge } from '@/components/whatsapp/template-status-badge';
+import { AutomationsTable } from '@/components/whatsapp/automations-table';
+import { LimitMeter } from '@/components/whatsapp/number/limit-meter';
+import { NumberAlert } from '@/components/whatsapp/number/number-alerts';
+import {
+    DefaultBadge,
+    NumberStatusBadge,
+} from '@/components/whatsapp/number/number-badges';
+import { NumberDialogs } from '@/components/whatsapp/number/number-dialogs';
+import type { NumberDialog } from '@/components/whatsapp/number/number-dialogs';
+import { NumberKpis } from '@/components/whatsapp/number/number-kpis';
+import { NumberMenu } from '@/components/whatsapp/number/number-menu';
+import { NumberTemplatesCard } from '@/components/whatsapp/number/number-templates-card';
+import { TrendCard } from '@/components/whatsapp/number/trend-card';
+import { TemplateDialog } from '@/components/whatsapp/template-dialog';
 import { useTranslation } from '@/hooks/use-translation';
-import WhatsAppLayout from '@/layouts/whatsapp/layout';
+import { cn } from '@/lib/utils';
+import { formatCount } from '@/lib/whatsapp-campaign';
+import { qualityOf } from '@/lib/whatsapp-number';
+import { formatAgo } from '@/lib/whatsapp-usage';
 import { index as numbersIndex } from '@/routes/whatsapp';
-import { index as automationsIndex } from '@/routes/whatsapp/automations';
-import { index as templatesIndex } from '@/routes/whatsapp/templates';
+import { gallery } from '@/routes/whatsapp/automations';
+import { show } from '@/routes/whatsapp/numbers';
+import { exportMethod } from '@/routes/whatsapp/usage';
 import type {
     WhatsAppAccount,
-    WhatsAppAccountSummary,
     WhatsAppAutomation,
+    WhatsAppNumber as LinkedNumber,
+    WhatsAppNumberPeriod,
+    WhatsAppNumberStats,
     WhatsAppTemplate,
+    WhatsAppTriggerOption,
 } from '@/types';
 
+const periods: Record<WhatsAppNumberPeriod, string> = {
+    '24h': '24 hours',
+    '7d': '7 days',
+    '30d': '30 days',
+};
+
 /**
- * One number's page: health and controls, which stores use it, its
- * auto-confirmation, and a glance at what it sends with links into the
- * full Templates and Automations tabs scoped to it.
+ * One number's page: is it healthy, what it sent and what that cost, the
+ * messages it can send and what runs on it.
  */
 export default function WhatsAppNumber({
     account,
-    accounts,
+    filters,
+    stats,
+    reachedToday,
     storeIds,
     stores,
     templates,
+    usedBy,
+    variables,
+    sample,
     automations,
-    signup,
+    agents,
+    sources,
+    triggers,
+    webhookUrl,
 }: {
     account: WhatsAppAccount;
-    accounts: WhatsAppAccountSummary[];
+    filters: { period: WhatsAppNumberPeriod; automation: number | null };
+    stats: WhatsAppNumberStats;
+    reachedToday: number;
     storeIds: number[];
     stores: { id: number; name: string }[];
     templates: WhatsAppTemplate[];
+    usedBy: Record<string, string[]>;
+    variables: string[];
+    sample: Record<string, string>;
     automations: WhatsAppAutomation[];
-    signup: {
-        app_id: string | null;
-        config_id: string | null;
-        api_version: string | null;
-        webhook_url: string;
-    };
+    agents: { id: number; name: string }[];
+    sources: { value: string; label: string }[];
+    triggers: WhatsAppTriggerOption[];
+    webhookUrl: string;
 }) {
-    const { t } = useTranslation();
-    const scoped = { query: { account: account.id } };
+    const { t, locale } = useTranslation();
+    const [dialog, setDialog] = useState<NumberDialog | null>(null);
+    const [editing, setEditing] = useState<WhatsAppTemplate | null>(null);
+    const quality = qualityOf(account.quality_rating);
+    const number: LinkedNumber = {
+        ...account,
+        stores: stores.filter((store) => storeIds.includes(store.id)),
+        approved_templates: templates.filter(
+            (tpl) => tpl.status === 'approved',
+        ),
+        automations: automations.filter((a) => a.is_active).map((a) => a.name),
+    };
+
+    const filter = (change: Partial<typeof filters>) => {
+        const next = { ...filters, ...change };
+        router.get(
+            show(account.id, {
+                query: {
+                    period: next.period,
+                    automation: next.automation ?? undefined,
+                },
+            }).url,
+            {},
+            {
+                only: ['filters', 'stats'],
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+            },
+        );
+    };
+
+    const chip = 'gap-1.5 font-medium text-muted-foreground';
 
     return (
-        <WhatsAppLayout
-            account={account}
-            accounts={accounts}
-            actions={
-                <Button asChild variant="ghost">
-                    <Link href={numbersIndex()}>
-                        <ArrowLeft className="size-4" />
-                        {t('All numbers')}
-                    </Link>
-                </Button>
-            }
-        >
+        <div className="space-y-6 p-4">
             <Head
                 title={account.display_phone_number ?? t('WhatsApp number')}
             />
-            <h1 className="sr-only">
-                {t('WhatsApp number :number', {
-                    number: account.display_phone_number ?? '',
-                })}
-            </h1>
 
-            <NumberCard
-                key={`number-${account.id}`}
-                account={account}
-                automations={automations}
-                signup={signup}
-                stores={stores}
-                storeIds={storeIds}
-            />
-
-            <AutoConfirmationCard
-                key={`confirmation-${account.id}`}
-                account={account}
-                templates={templates}
-            />
-
-            <div className="grid gap-6 lg:grid-cols-2">
-                <Card>
-                    <CardHeader>
-                        <div className="flex items-start justify-between gap-3">
-                            <div className="space-y-1.5">
-                                <CardTitle className="flex items-center gap-2">
-                                    <FileText className="size-5 text-muted-foreground" />
-                                    {t('Templates')}
-                                </CardTitle>
-                                <CardDescription>
-                                    {t(':approved of :total approved by Meta', {
-                                        approved: templates.filter(
-                                            (tpl) => tpl.status === 'approved',
-                                        ).length,
-                                        total: templates.length,
-                                    })}
-                                </CardDescription>
-                            </div>
-                            <Button asChild variant="outline" size="sm">
-                                <Link href={templatesIndex(scoped)}>
-                                    {t('Manage')}
+            <header className="space-y-3">
+                <Breadcrumb>
+                    <BreadcrumbList>
+                        <BreadcrumbItem>
+                            <BreadcrumbLink asChild>
+                                <Link href={numbersIndex()}>
+                                    {t('WhatsApp numbers')}
                                 </Link>
-                            </Button>
-                        </div>
-                    </CardHeader>
-                    <CardContent className="p-0">
-                        {templates.length === 0 ? (
-                            <p className="px-4 pb-4 text-sm text-muted-foreground">
-                                {t('No template yet')}
-                            </p>
-                        ) : (
-                            <ul className="divide-y">
-                                {templates.slice(0, 6).map((tpl) => (
-                                    <li
-                                        key={tpl.id}
-                                        className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm"
-                                    >
-                                        <span className="truncate">
-                                            {tpl.name}{' '}
-                                            <span className="text-xs text-muted-foreground uppercase">
-                                                {tpl.language}
-                                            </span>
-                                        </span>
-                                        <TemplateStatusBadge
-                                            status={tpl.status}
+                            </BreadcrumbLink>
+                        </BreadcrumbItem>
+                        <BreadcrumbSeparator />
+                        <BreadcrumbItem>
+                            <BreadcrumbPage className="tabular-nums">
+                                {account.display_phone_number}
+                            </BreadcrumbPage>
+                        </BreadcrumbItem>
+                    </BreadcrumbList>
+                </Breadcrumb>
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="min-w-0 space-y-3">
+                        <h1 className="flex flex-wrap items-baseline gap-x-3 text-2xl font-semibold tracking-tight">
+                            <span className="tabular-nums">
+                                {account.display_phone_number}
+                            </span>
+                            <span className="text-lg font-medium text-muted-foreground">
+                                {account.verified_name}
+                            </span>
+                        </h1>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <NumberStatusBadge status={account.status} />
+                            {account.is_default && <DefaultBadge />}
+                            <Badge
+                                variant="outline"
+                                className={cn('gap-1.5', quality.tone)}
+                                title={t(quality.hint)}
+                            >
+                                <span
+                                    aria-hidden
+                                    className="size-1.5 rounded-full bg-current"
+                                />
+                                {t('Quality: :quality', {
+                                    quality: t(quality.label).toLowerCase(),
+                                })}
+                            </Badge>
+                            <Badge variant="outline" className={chip}>
+                                {account.daily_limit !== null ? (
+                                    <>
+                                        <LimitMeter
+                                            used={reachedToday}
+                                            limit={account.daily_limit}
+                                            label={t('Daily limit used')}
+                                            className="w-12"
                                         />
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </CardContent>
-                </Card>
-
-                <Card>
-                    <CardHeader>
-                        <div className="flex items-start justify-between gap-3">
-                            <div className="space-y-1.5">
-                                <CardTitle className="flex items-center gap-2">
-                                    <Workflow className="size-5 text-muted-foreground" />
-                                    {t('Automations')}
-                                </CardTitle>
-                                <CardDescription>
-                                    {t(':active active', {
-                                        active: automations.filter(
-                                            (a) => a.is_active,
-                                        ).length,
-                                    })}
-                                </CardDescription>
-                            </div>
-                            <Button asChild variant="outline" size="sm">
-                                <Link href={automationsIndex(scoped)}>
-                                    {t('Manage')}
-                                </Link>
-                            </Button>
+                                        {t(
+                                            ':used of :limit customers in 24 hours',
+                                            {
+                                                used: formatCount(reachedToday),
+                                                limit: formatCount(
+                                                    account.daily_limit,
+                                                ),
+                                            },
+                                        )}
+                                    </>
+                                ) : (
+                                    t('Customers reached in 24 hours: :count', {
+                                        count: formatCount(reachedToday),
+                                    })
+                                )}
+                            </Badge>
+                            {number.stores.map((store) => (
+                                <Badge
+                                    key={store.id}
+                                    variant="outline"
+                                    className={chip}
+                                >
+                                    <Store />
+                                    {store.name}
+                                </Badge>
+                            ))}
                         </div>
-                    </CardHeader>
-                    <CardContent className="p-0">
-                        {automations.length === 0 ? (
-                            <p className="px-4 pb-4 text-sm text-muted-foreground">
-                                {t('No automation yet')}
-                            </p>
-                        ) : (
-                            <ul className="divide-y">
-                                {automations.slice(0, 6).map((a) => (
-                                    <li
-                                        key={a.id}
-                                        className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm"
-                                    >
-                                        <span className="truncate">
-                                            {a.name}
-                                        </span>
-                                        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                                            {a.is_active
-                                                ? t(':count sent', {
-                                                      count: a.sent_count,
-                                                  })
-                                                : t('Off')}
-                                        </span>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </CardContent>
-                </Card>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Tabs
+                            value={filters.period}
+                            onValueChange={(period) =>
+                                filter({
+                                    period: period as WhatsAppNumberPeriod,
+                                })
+                            }
+                        >
+                            <TabsList
+                                className={PILL_TABS_LIST}
+                                aria-label={t('Period')}
+                            >
+                                {Object.entries(periods).map(
+                                    ([value, label]) => (
+                                        <TabsTrigger
+                                            key={value}
+                                            value={value}
+                                            className={PILL_TABS_TRIGGER}
+                                        >
+                                            {t(label)}
+                                        </TabsTrigger>
+                                    ),
+                                )}
+                            </TabsList>
+                        </Tabs>
+                        <Button asChild variant="outline">
+                            <a
+                                href={
+                                    exportMethod({
+                                        query: {
+                                            number: account.id,
+                                            period: filters.period,
+                                        },
+                                    }).url
+                                }
+                                download
+                            >
+                                <Download />
+                                {t('Export CSV')}
+                            </a>
+                        </Button>
+                        <Button asChild>
+                            <Link
+                                href={gallery({
+                                    query: { account: account.id },
+                                })}
+                            >
+                                <Plus />
+                                {t('New automation')}
+                            </Link>
+                        </Button>
+                        <NumberMenu
+                            number={number}
+                            onOpen={(kind) => setDialog({ kind, number })}
+                        />
+                    </div>
+                </div>
+            </header>
+
+            {account.status !== 'active' && (
+                <NumberAlert
+                    urgent
+                    action={
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setDialog({ kind: 'token', number })}
+                        >
+                            {t('Replace token')}
+                        </Button>
+                    }
+                >
+                    {t(
+                        'Meta refused the token, so nothing is sent from this number. Paste a new one: your templates and automations stay.',
+                    )}
+                </NumberAlert>
+            )}
+
+            <NumberKpis automations={automations} stats={stats} />
+
+            <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+                <TrendCard
+                    bars={stats.bars}
+                    period={filters.period}
+                    automations={automations}
+                    automation={filters.automation}
+                    onAutomation={(automation) => filter({ automation })}
+                />
+                <NumberTemplatesCard
+                    account={account}
+                    templates={templates}
+                    usedBy={usedBy}
+                    sample={sample}
+                    onTest={(template) =>
+                        setDialog({
+                            kind: 'test',
+                            number,
+                            templateId: template.id,
+                        })
+                    }
+                    onEdit={setEditing}
+                />
             </div>
-        </WhatsAppLayout>
+
+            <AutomationsTable
+                embedded
+                automations={automations}
+                templates={templates}
+                stores={stores}
+                agents={agents}
+                sources={sources}
+                triggers={triggers}
+                account={account}
+            />
+
+            <AutoConfirmationCard account={account} templates={templates} />
+
+            <p className="text-xs break-words text-muted-foreground">
+                {account.last_synced_at &&
+                    t('Checked with Meta :when.', {
+                        when: formatAgo(account.last_synced_at, locale),
+                    })}{' '}
+                {t('Webhook address for Meta: :url', { url: webhookUrl })}
+            </p>
+
+            <NumberDialogs
+                dialog={dialog}
+                onClose={() => setDialog(null)}
+                stores={stores}
+                sample={sample}
+            />
+            <TemplateDialog
+                open={editing !== null}
+                onOpenChange={(open) => !open && setEditing(null)}
+                template={editing}
+                variables={variables}
+                sample={sample}
+                accountId={account.id}
+            />
+        </div>
     );
 }

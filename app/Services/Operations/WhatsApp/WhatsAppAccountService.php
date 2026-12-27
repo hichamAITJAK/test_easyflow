@@ -3,6 +3,7 @@
 namespace App\Services\Operations\WhatsApp;
 
 use App\Models\Business;
+use App\Models\Store;
 use App\Models\WhatsAppAccount;
 use App\Services\Connectivity\WhatsApp\WhatsAppCloudClient;
 use Illuminate\Http\Client\ConnectionException;
@@ -165,6 +166,23 @@ class WhatsAppAccountService
 
             $account->stores()->sync($storeIds);
         });
+    }
+
+    /**
+     * The number one store sends from; null leaves it to the default one.
+     */
+    public function assignNumber(Store $store, ?WhatsAppAccount $account): void
+    {
+        if ($account === null) {
+            DB::table('store_whatsapp_account')->where('store_id', $store->id)->delete();
+
+            return;
+        }
+
+        DB::table('store_whatsapp_account')->updateOrInsert(
+            ['store_id' => $store->id],
+            ['whatsapp_account_id' => $account->id, 'created_at' => now(), 'updated_at' => now()],
+        );
     }
 
     /**

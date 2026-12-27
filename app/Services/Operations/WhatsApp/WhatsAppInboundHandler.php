@@ -93,7 +93,10 @@ class WhatsAppInboundHandler
         $from = $message->status;
         $at = isset($status['timestamp']) ? Carbon::createFromTimestamp((int) $status['timestamp']) : now();
 
-        $attributes = ['conversation_id' => $status['conversation']['id'] ?? $message->conversation_id];
+        $attributes = [
+            'conversation_id' => $status['conversation']['id'] ?? $message->conversation_id,
+            ...$this->billing($status['pricing'] ?? null),
+        ];
 
         if ($to === WhatsAppMessageStatus::FAILED) {
             $errors = $status['errors'][0] ?? [];
@@ -119,6 +122,28 @@ class WhatsAppInboundHandler
         if (($attributes['status'] ?? null) !== null && $attributes['status'] !== $from) {
             WhatsAppMessageStatusChanged::dispatch($message, $from, $to);
         }
+    }
+
+    /**
+     * How Meta priced the message: told once, with the delivered or the
+     * read status. Anything but "regular" is free.
+     *
+     * @return array{billing_category?: string, billed?: bool}
+     */
+    private function billing(mixed $pricing): array
+    {
+        if (! is_array($pricing) || ! isset($pricing['category'])) {
+            return [];
+        }
+
+        return [
+            'billing_category' => match ($pricing['category']) {
+                'marketing', 'marketing_lite' => 'marketing',
+                'service', 'referral_conversion' => 'service',
+                default => 'utility',
+            },
+            'billed' => isset($pricing['type']) ? $pricing['type'] === 'regular' : (bool) ($pricing['billable'] ?? true),
+        ];
     }
 
     /**

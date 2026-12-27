@@ -37,6 +37,7 @@ export default function WhatsAppLayout({
     account,
     accounts = [],
     actions,
+    switcher = true,
     children,
 }: PropsWithChildren<{
     account: WhatsAppAccount | null;
@@ -44,6 +45,8 @@ export default function WhatsAppLayout({
     accounts?: WhatsAppAccountSummary[];
     /** The page's own primary action, top right. */
     actions?: ReactNode;
+    /** Off on a page that filters by number itself. */
+    switcher?: boolean;
 }>) {
     const { t } = useTranslation();
     const { isCurrentOrParentUrl } = useCurrentUrl();
@@ -65,6 +68,8 @@ export default function WhatsAppLayout({
         .slice(1)
         .some((tab) => isCurrentOrParentUrl(tab.href));
 
+    const showsNumber = switcher && !onNumbersTab;
+
     const isActive = (href: NavItem['href']) =>
         toUrl(href) === toUrl(numbersIndex())
             ? onNumbersTab
@@ -84,7 +89,7 @@ export default function WhatsAppLayout({
                 </div>
                 <div className="flex items-center gap-3">
                     {actions}
-                    {account && accounts.length > 1 && !onNumbersTab ? (
+                    {account && accounts.length > 1 && showsNumber ? (
                         <Select
                             value={String(account.id)}
                             onValueChange={switchTo}
@@ -119,7 +124,7 @@ export default function WhatsAppLayout({
                         </Select>
                     ) : (
                         account?.display_phone_number &&
-                        !onNumbersTab && (
+                        showsNumber && (
                             <div className="text-right text-sm">
                                 <p className="font-medium tabular-nums">
                                     {account.display_phone_number}

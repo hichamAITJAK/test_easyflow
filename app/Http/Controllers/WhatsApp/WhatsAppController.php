@@ -8,6 +8,7 @@ use App\Enums\WhatsAppAutomationTrigger;
 use App\Enums\WhatsAppCampaignStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\WhatsApp\Concerns\ResolvesWhatsAppAccount;
+use App\Models\Business;
 use App\Models\EcommercePlatform;
 use App\Models\Store;
 use App\Models\User;
@@ -18,14 +19,18 @@ use App\Models\WhatsAppCampaign;
 use App\Models\WhatsAppTemplate;
 use App\Services\Operations\WhatsApp\WhatsAppAccountService;
 use App\Services\Operations\WhatsApp\WhatsAppButtonActions;
+use App\Services\Operations\WhatsApp\WhatsAppCampaignSender;
 use App\Services\Operations\WhatsApp\WhatsAppRecipes;
 use App\Services\Operations\WhatsApp\WhatsAppTemplateService;
 use App\Services\Operations\WhatsApp\WhatsAppUsage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * The WhatsApp section (PRD 13), one page per concern under a shared
@@ -41,37 +46,37 @@ class WhatsAppController extends Controller
         private readonly WhatsAppAccountService $accounts,
         private readonly WhatsAppUsage $usage,
         private readonly WhatsAppRecipes $recipes,
+        private readonly WhatsAppCampaignSender $sender,
     ) {}
 
     /**
-     * The list of linked numbers. Each row carries just enough to compare
-     * them; the manage page holds the rest.
+     * The linked numbers: how each one is doing, what needs a look, and
+     * which one every store sends from.
      */
     public function numbers(Request $request): Response
     {
+        $businessId = $request->user()->business_id;
         $accounts = $this->accounts($request);
-        $templateCounts = WhatsAppTemplate::where('business_id', $request->user()->business_id)
-            ->toBase()
-            ->selectRaw('whatsapp_account_id, sum(case when status = ? then 1 else 0 end) as approved, count(*) as total', ['approved'])
-            ->groupBy('whatsapp_account_id')
-            ->get()
-            ->keyBy('whatsapp_account_id');
-        $automationCounts = WhatsAppAutomation::where('business_id', $request->user()->business_id)
+        $templates = WhatsAppTemplate::where('business_id', $businessId)->orderBy('name')->get()->groupBy('whatsapp_account_id');
+        $automations = WhatsAppAutomation::where('business_id', $businessId)
             ->where('is_active', true)
-            ->toBase()
-            ->selectRaw('whatsapp_account_id, count(*) as aggregate')
-            ->groupBy('whatsapp_account_id')
-            ->pluck('aggregate', 'whatsapp_account_id');
+            ->orderBy('id')
+            ->get(['id', 'name', 'whatsapp_account_id'])
+            ->groupBy('whatsapp_account_id');
 
         return Inertia::render('whatsapp/numbers', [
             'account' => $this->accountPayload($this->account($request)),
             'accounts' => $accounts->map(fn (WhatsAppAccount $a): array => [
                 ...$this->accountPayload($a) ?? [],
                 'stores' => $a->stores->map(fn (Store $s): array => ['id' => $s->id, 'name' => $s->name])->values(),
-                'templates_approved' => (int) ($templateCounts[$a->id]->approved ?? 0),
-                'templates_total' => (int) ($templateCounts[$a->id]->total ?? 0),
-                'automations_active' => (int) ($automationCounts[$a->id] ?? 0),
+                'reached_today' => $this->sender->reachedToday($a),
+                'templates' => $templates->get($a->id, collect())->countBy(fn (WhatsAppTemplate $tpl): string => $tpl->status->value),
+                // To send a test message.
+                'approved_templates' => $templates->get($a->id, collect())->filter->isApproved()->values(),
+                'automations' => $automations->get($a->id, collect())->pluck('name'),
             ]),
+            'stores' => Store::where('business_id', $businessId)->orderBy('name')->get(['id', 'name']),
+            'sample' => WhatsAppTemplateService::SAMPLE,
         ]);
     }
 
@@ -88,8 +93,8 @@ class WhatsAppController extends Controller
     }
 
     /**
-     * Manage one number: health, stores, auto-confirmation, and what it
-     * sends. Scoped by the global business scope on the binding.
+     * Manage one number: what it sends, how much arrives and what it
+     * costs, its templates, automations and settings. Scoped by the global business scope on the binding.
      */
     public function show(Request $request, WhatsAppAccount $account): Response
     {
@@ -100,20 +105,32 @@ class WhatsAppController extends Controller
         }
 
         $account->load('stores:id,name');
+        $filters = $request->validate([
+            'period' => ['nullable', Rule::in(WhatsAppUsage::NUMBER_PERIODS)],
+            'automation' => ['nullable', 'integer'],
+        ]);
+        $period = $filters['period'] ?? '7d';
+        $automation = isset($filters['automation']) ? (int) $filters['automation'] : null;
 
         return Inertia::render('whatsapp/number', [
+            'filters' => ['period' => $period, 'automation' => $automation],
+            'stats' => fn () => $this->usage->number($account, $period, $automation),
+            'reachedToday' => fn () => $this->sender->reachedToday($account),
             'account' => $this->accountPayload($account),
             'accounts' => $this->switcher($request),
             'storeIds' => $account->stores->pluck('id')->all(),
-            'stores' => Store::where('business_id', $request->user()->business_id)->orderBy('name')->get(['id', 'name']),
-            'templates' => $this->templatesFor($account),
-            'automations' => $this->automationsFor($account),
-            'signup' => $this->signup(),
+            'templates' => fn () => $this->templatesFor($account),
+            'usedBy' => fn () => (object) $this->templateUses($account),
+            'variables' => WhatsAppTemplate::VARIABLES,
+            'sample' => WhatsAppTemplateService::SAMPLE,
+            'automations' => fn () => $this->automationsFor($account),
+            ...$this->flowOptions($account->business_id),
+            'webhookUrl' => route('webhooks.whatsapp.receive'),
         ]);
     }
 
     /**
-     * @return array{app_id: mixed, config_id: mixed, api_version: mixed, webhook_url: string}
+     * @return array{app_id: mixed, config_id: mixed, api_version: mixed, utility_cost: float}
      */
     private function signup(): array
     {
@@ -121,7 +138,7 @@ class WhatsAppController extends Controller
             'app_id' => config('services.whatsapp.app_id'),
             'config_id' => config('services.whatsapp.config_id'),
             'api_version' => config('services.whatsapp.api_version'),
-            'webhook_url' => route('webhooks.whatsapp.receive'),
+            'utility_cost' => $this->usage->rate('utility'),
         ];
     }
 
@@ -271,13 +288,80 @@ class WhatsAppController extends Controller
         ], WhatsAppAutomationTrigger::cases());
     }
 
+    /**
+     * What was sent, what it did and what Meta will charge for it.
+     */
     public function usage(Request $request): Response
     {
+        $filters = $this->usageFilters($request);
+        $businessId = $request->user()->business_id;
+
         return Inertia::render('whatsapp/usage', [
             'account' => $this->accountPayload($this->account($request)),
             'accounts' => $this->switcher($request),
-            'usage' => $this->usage->monthly($request->user()->business_id),
+            'stores' => Store::where('business_id', $businessId)->orderBy('name')->get(['id', 'name']),
+            'filters' => $filters,
+            'usage' => fn () => $this->usage->overview($businessId, $filters['period'], $filters['number'], $filters['store']),
+            'budget' => fn () => $this->usage->budget(Business::findOrFail($businessId)),
+            'rates' => $this->usage->rates(),
         ]);
+    }
+
+    public function exportUsage(Request $request): StreamedResponse
+    {
+        $filters = $this->usageFilters($request);
+        $lines = $this->usage->export($request->user()->business_id, $filters['period'], $filters['number'], $filters['store']);
+
+        return response()->streamDownload(function () use ($lines): void {
+            $handle = fopen('php://output', 'w');
+
+            if ($handle === false) {
+                return;
+            }
+
+            // Without a BOM, Excel mangles accents.
+            fwrite($handle, "\u{FEFF}");
+
+            foreach ($lines as $line) {
+                fputcsv($handle, $line);
+            }
+
+            fclose($handle);
+        }, 'whatsapp-usage-'.$filters['period'].'-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * The monthly amount to stay under; empty removes it. It warns, it
+     * never stops a message.
+     */
+    public function updateBudget(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['budget' => ['present', 'nullable', 'numeric', 'min:1', 'max:1000000']]);
+
+        Business::findOrFail($request->user()->business_id)->update(['whatsapp_monthly_budget' => $data['budget']]);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => $data['budget'] === null ? __('Budget removed.') : __('Budget saved.')]);
+
+        return back();
+    }
+
+    /**
+     * @return array{period: string, number: int|null, store: int|null}
+     */
+    private function usageFilters(Request $request): array
+    {
+        $businessId = $request->user()->business_id;
+        $data = $request->validate([
+            'period' => ['nullable', Rule::in([...WhatsAppUsage::PERIODS, ...WhatsAppUsage::NUMBER_PERIODS])],
+            'number' => ['nullable', 'integer', Rule::exists('whatsapp_accounts', 'id')->where('business_id', $businessId)],
+            'store' => ['nullable', 'integer', Rule::exists('stores', 'id')->where('business_id', $businessId)],
+        ]);
+
+        return [
+            'period' => $data['period'] ?? '30d',
+            'number' => isset($data['number']) ? (int) $data['number'] : null,
+            'store' => isset($data['store']) ? (int) $data['store'] : null,
+        ];
     }
 
     /**
@@ -295,10 +379,21 @@ class WhatsAppController extends Controller
     {
         $automations = WhatsAppAutomation::where('whatsapp_account_id', $account->id)->orderByDesc('is_active')->orderBy('created_at')->orderBy('id')->get();
         $stats = $this->runStats($automations->modelKeys());
+        $messages = $this->usage->byAutomation($account->business_id, $automations->modelKeys());
+        $lastRuns = WhatsAppAutomationRun::whereIn('automation_id', $automations->modelKeys())
+            ->groupBy('automation_id')
+            ->toBase()
+            ->selectRaw('automation_id, max(id) as last_id');
+        $lastRuns = WhatsAppAutomationRun::joinSub($lastRuns, 'latest', 'latest.last_id', '=', 'whatsapp_automation_runs.id')
+            ->pluck('whatsapp_automation_runs.created_at', 'whatsapp_automation_runs.automation_id');
         /** @var Collection<int, array<string, mixed>> $rows */
         $rows = $automations->map(fn (WhatsAppAutomation $a): array => [
             ...$this->automationPayload($a),
-            'stats' => $stats[$a->id] ?? ['runs' => 0, 'finished' => 0, 'failed' => 0],
+            'stats' => [
+                ...$stats[$a->id] ?? ['runs' => 0, 'finished' => 0, 'failed' => 0],
+                ...$messages[$a->id] ?? ['sent' => 0, 'read_rate' => null],
+                'last_run_at' => isset($lastRuns[$a->id]) ? Carbon::parse($lastRuns[$a->id])->toISOString() : null,
+            ],
         ]);
 
         return $rows;

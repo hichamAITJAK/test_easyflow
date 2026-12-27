@@ -292,6 +292,13 @@
  * motion-safe: at the call site so prefers-reduced-motion gets the static
  * (evenly-lit) resting frame instead.
  */
+/* Dashes moving along a line, towards its end. */
+@keyframes dash-flow {
+    to {
+        stroke-dashoffset: -14;
+    }
+}
+
 @keyframes conbird-flow {
     0%,
     100% {

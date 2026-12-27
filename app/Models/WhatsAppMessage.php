@@ -34,13 +34,15 @@ use Illuminate\Support\Carbon;
  * @property string|null $conversation_id
  * @property WhatsAppMessageStatus $status
  * @property string|null $error
+ * @property string|null $billing_category how Meta priced it: utility, marketing or service
+ * @property bool|null $billed null until Meta says
  * @property Carbon|null $sent_at
  * @property Carbon|null $delivered_at
  * @property Carbon|null $read_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['business_id', 'whatsapp_account_id', 'order_id', 'template_id', 'automation_id', 'campaign_id', 'direction', 'customer_phone', 'customer_phone_hash', 'type', 'body', 'button_payload', 'meta_message_id', 'reply_to_meta_message_id', 'conversation_id', 'status', 'error', 'sent_at', 'delivered_at', 'read_at'])]
+#[Fillable(['business_id', 'whatsapp_account_id', 'order_id', 'template_id', 'automation_id', 'campaign_id', 'direction', 'customer_phone', 'customer_phone_hash', 'type', 'body', 'button_payload', 'meta_message_id', 'reply_to_meta_message_id', 'conversation_id', 'status', 'error', 'billing_category', 'billed', 'sent_at', 'delivered_at', 'read_at'])]
 #[Hidden(['customer_phone'])]
 #[ScopedBy([BusinessScope::class])]
 class WhatsAppMessage extends Model
@@ -56,6 +58,7 @@ class WhatsAppMessage extends Model
         return [
             'customer_phone' => 'encrypted',
             'status' => WhatsAppMessageStatus::class,
+            'billed' => 'boolean',
             'sent_at' => 'datetime',
             'delivered_at' => 'datetime',
             'read_at' => 'datetime',

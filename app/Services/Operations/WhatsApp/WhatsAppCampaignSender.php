@@ -118,6 +118,24 @@ class WhatsAppCampaignSender
     /**
      * Meta counts the different people a business writes to first, over a
      * moving 24 hours, for all its numbers together.
+     */
+    public function reachedToday(WhatsAppAccount $account): int
+    {
+        return WhatsAppMessage::withoutGlobalScopes()
+            ->whereIn('whatsapp_account_id', WhatsAppAccount::withoutGlobalScopes()
+                ->where('business_id', $account->business_id)
+                ->where('waba_id', $account->waba_id)
+                ->select('id'))
+            ->where('direction', WhatsAppMessage::OUTBOUND)
+            ->where('type', 'template')
+            ->where('status', '!=', WhatsAppMessageStatus::FAILED)
+            ->where('created_at', '>', now()->subDay())
+            ->distinct()
+            ->count('customer_phone_hash');
+    }
+
+    /**
+     * What campaigns may still send today.
      *
      * @return array{per_day: int|null, left: int|null, known: bool} null = no limit
      */
@@ -130,19 +148,8 @@ class WhatsAppCampaignSender
         }
 
         $perDay = (int) floor(($limit ?? self::UNKNOWN_TIER) * (1 - self::RESERVED));
-        $used = WhatsAppMessage::withoutGlobalScopes()
-            ->whereIn('whatsapp_account_id', WhatsAppAccount::withoutGlobalScopes()
-                ->where('business_id', $account->business_id)
-                ->where('waba_id', $account->waba_id)
-                ->select('id'))
-            ->where('direction', WhatsAppMessage::OUTBOUND)
-            ->where('type', 'template')
-            ->where('status', '!=', WhatsAppMessageStatus::FAILED)
-            ->where('created_at', '>', now()->subDay())
-            ->distinct()
-            ->count('customer_phone_hash');
 
-        return ['per_day' => $perDay, 'left' => max(0, $perDay - $used), 'known' => $limit !== null];
+        return ['per_day' => $perDay, 'left' => max(0, $perDay - $this->reachedToday($account)), 'known' => $limit !== null];
     }
 
     /**

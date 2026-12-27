@@ -234,7 +234,12 @@ test('the list counts the last 30 days of each automation, failures included', f
     $run('done', 'sent', 40);
 
     $this->actingAs($user)->get(route('whatsapp.automations.index'))->assertInertia(fn ($page) => $page
-        ->where('automations.0.stats', ['runs' => 4, 'finished' => 3, 'failed' => 2]));
+        ->where('automations.0.stats.runs', 4)
+        ->where('automations.0.stats.finished', 3)
+        ->where('automations.0.stats.failed', 2)
+        ->where('automations.0.stats.sent', 0)
+        ->where('automations.0.stats.read_rate', null)
+        ->whereNot('automations.0.stats.last_run_at', null));
     $this->actingAs($user)->get(route('whatsapp.automations.gallery'))->assertInertia(fn ($page) => $page
         ->component('whatsapp/automation-templates')->has('templates'));
 });

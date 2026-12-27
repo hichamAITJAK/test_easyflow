@@ -206,6 +206,8 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
             Route::get('/requests', [WhatsAppAlertController::class, 'index'])->name('requests.index');
             Route::post('/requests/{alert}/resolve', [WhatsAppAlertController::class, 'resolve'])->name('requests.resolve');
             Route::get('/usage', [WhatsAppController::class, 'usage'])->name('usage.index');
+            Route::get('/usage/export', [WhatsAppController::class, 'exportUsage'])->name('usage.export');
+            Route::put('/usage/budget', [WhatsAppController::class, 'updateBudget'])->name('usage.budget');
 
             Route::post('/accounts', [WhatsAppAccountController::class, 'store'])->name('accounts.store');
             Route::patch('/accounts/{account}', [WhatsAppAccountController::class, 'update'])->name('accounts.update');
@@ -213,6 +215,8 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
             Route::post('/accounts/{account}/token', [WhatsAppAccountController::class, 'replaceToken'])->name('accounts.token');
             Route::post('/accounts/{account}/default', [WhatsAppAccountController::class, 'makeDefault'])->name('accounts.default');
             Route::put('/accounts/{account}/stores', [WhatsAppAccountController::class, 'assignStores'])->name('accounts.stores');
+            Route::put('/stores/{store}/number', [WhatsAppAccountController::class, 'assignNumber'])->name('stores.number');
+            Route::post('/accounts/{account}/test', [WhatsAppAccountController::class, 'test'])->middleware('throttle:10,1')->name('accounts.test');
             Route::put('/accounts/{account}/quiet-hours', [WhatsAppAccountController::class, 'quietHours'])->name('accounts.quiet-hours');
             Route::delete('/accounts/{account}', [WhatsAppAccountController::class, 'destroy'])->name('accounts.destroy');
 

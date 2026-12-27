@@ -1,7 +1,7 @@
 import { Head, Link } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { NumberCard } from '@/components/whatsapp/number-card';
+import { LinkNumberCard } from '@/components/whatsapp/link-number-card';
 import { useTranslation } from '@/hooks/use-translation';
 import WhatsAppLayout from '@/layouts/whatsapp/layout';
 import { index as numbersIndex } from '@/routes/whatsapp';
@@ -19,7 +19,7 @@ export default function WhatsAppLink({
         app_id: string | null;
         config_id: string | null;
         api_version: string | null;
-        webhook_url: string;
+        utility_cost: number;
     };
 }) {
     const { t } = useTranslation();
@@ -42,12 +42,7 @@ export default function WhatsAppLink({
             <Head title={t('Link a WhatsApp number')} />
             <h1 className="sr-only">{t('Link a WhatsApp number')}</h1>
 
-            <NumberCard
-                account={null}
-                automations={[]}
-                signup={signup}
-                compact={accounts.length > 0}
-            />
+            <LinkNumberCard signup={signup} compact={accounts.length > 0} />
         </WhatsAppLayout>
     );
 }

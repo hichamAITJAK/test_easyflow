@@ -11,6 +11,7 @@ import {
 } from '@tanstack/react-table';
 import type { ColumnDef, VisibilityState } from '@tanstack/react-table';
 import {
+    ArrowRight,
     ChevronDown,
     LayoutTemplate,
     ListChecks,
@@ -90,14 +91,17 @@ import {
     unapprovedTemplate,
 } from '@/lib/whatsapp-flow';
 import type { FlowCategory, FlowContext } from '@/lib/whatsapp-flow';
+import { formatAgo } from '@/lib/whatsapp-usage';
 import {
     bulk as bulkAutomations,
     create as createAutomation,
     edit as editAutomation,
     gallery,
+    index as automationsIndex,
     toggle as toggleAutomation,
 } from '@/routes/whatsapp/automations';
 import type {
+    Locale,
     WhatsAppAccount,
     WhatsAppAutomation,
     WhatsAppTemplate,
@@ -118,6 +122,8 @@ type Row = {
     runs: number;
     success: number | null;
     sent: number;
+    readRate: number | null;
+    lastRun: string | null;
 };
 
 const statuses: Record<Status, { label: string; dot: string; bar: string }> = {
@@ -142,6 +148,8 @@ const phoneColumns: VisibilityState = {
     runs: false,
     success: false,
     sent: false,
+    readRate: false,
+    lastRun: false,
 };
 
 const statusKeys = Object.keys(statuses) as Status[];
@@ -158,6 +166,7 @@ export function AutomationsTable({
     sources,
     triggers,
     account,
+    embedded = false,
 }: {
     automations: WhatsAppAutomation[];
     templates: WhatsAppTemplate[];
@@ -167,8 +176,10 @@ export function AutomationsTable({
     triggers: WhatsAppTriggerOption[];
     /** The number they run on. */
     account: WhatsAppAccount;
+    /** On the number's own page: a link to all of it, no way to add one. */
+    embedded?: boolean;
 }) {
-    const { t } = useTranslation();
+    const { t, locale } = useTranslation();
     const isMobile = useIsMobile();
     const [quickForm, setQuickForm] = useState(false);
     const [category, setCategory] = useState<CategoryChoice>('all');
@@ -178,7 +189,9 @@ export function AutomationsTable({
     const [visibility, setVisibility] = useState<VisibilityState>({
         // The sentence under the name already starts with it.
         trigger: false,
-        sent: false,
+        ...(embedded
+            ? { category: false, runs: false, success: false }
+            : { sent: false, readRate: false, lastRun: false }),
     });
     const [deleting, setDeleting] = useState<number[] | null>(null);
 
@@ -223,7 +236,9 @@ export function AutomationsTable({
                 success: stats?.finished
                     ? 1 - stats.failed / stats.finished
                     : null,
-                sent: automation.sent_count,
+                sent: stats?.sent ?? 0,
+                readRate: stats?.read_rate ?? null,
+                lastRun: stats?.last_run_at ?? null,
             };
         });
     }, [
@@ -255,12 +270,14 @@ export function AutomationsTable({
         trigger: t('Trigger'),
         runs: t('Runs (30 days)'),
         success: t('Success'),
-        sent: t('Messages sent'),
+        sent: t('Messages (30 days)'),
+        readRate: t('Read rate'),
+        lastRun: t('Last run'),
     };
 
     const columns = useMemo(
-        () => automationColumns(t, (id) => setDeleting([id])),
-        [t],
+        () => automationColumns(t, locale, (id) => setDeleting([id])),
+        [t, locale],
     );
 
     // eslint-disable-next-line react-hooks/incompatible-library
@@ -327,32 +344,41 @@ export function AutomationsTable({
                         )}
                     </p>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                    {automations.length > 0 && browse}
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button type="button">
-                                <Plus className="size-4" />
-                                {t('New automation')}
-                                <ChevronDown className="size-4" />
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-56">
-                            <DropdownMenuItem asChild>
-                                <Link href={createAutomation(query)}>
-                                    <Workflow className="size-4" />
-                                    {t('Empty canvas')}
-                                </Link>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                onSelect={() => setQuickForm(true)}
-                            >
-                                <ListChecks className="size-4" />
-                                {t('Quick form')}
-                            </DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                </div>
+                {embedded ? (
+                    <Button asChild variant="ghost">
+                        <Link href={automationsIndex(query)}>
+                            {t('View all')}
+                            <ArrowRight />
+                        </Link>
+                    </Button>
+                ) : (
+                    <div className="flex flex-wrap gap-2">
+                        {automations.length > 0 && browse}
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button type="button">
+                                    <Plus className="size-4" />
+                                    {t('New automation')}
+                                    <ChevronDown className="size-4" />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-56">
+                                <DropdownMenuItem asChild>
+                                    <Link href={createAutomation(query)}>
+                                        <Workflow className="size-4" />
+                                        {t('Empty canvas')}
+                                    </Link>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                    onSelect={() => setQuickForm(true)}
+                                >
+                                    <ListChecks className="size-4" />
+                                    {t('Quick form')}
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </div>
+                )}
             </div>
 
             {automations.length === 0 ? (
@@ -370,7 +396,7 @@ export function AutomationsTable({
                 </Empty>
             ) : (
                 <>
-                    <StatusBar rows={rows} />
+                    {!embedded && <StatusBar rows={rows} />}
                     <DataTableCard className="divide-y-0 bg-muted/50">
                         <div className="flex flex-wrap items-center gap-2 p-3">
                             <InputGroup className="w-full bg-card sm:w-64">
@@ -613,6 +639,7 @@ function StatusBar({ rows }: { rows: Row[] }) {
 
 function automationColumns(
     t: ReturnType<typeof useTranslation>['t'],
+    locale: Locale,
     onDelete: (id: number) => void,
 ): ColumnDef<Row>[] {
     return [
@@ -784,19 +811,50 @@ function automationColumns(
             header: ({ column }) => (
                 <DataTableColumnHeader column={column} title={t('Success')} />
             ),
-            cell: ({ row }) => <SuccessRing rate={row.original.success} />,
+            cell: ({ row }) => (
+                <RateRing
+                    rate={row.original.success}
+                    good={0.9}
+                    fair={0.7}
+                    none={t('No finished run yet')}
+                />
+            ),
         },
         {
             accessorKey: 'sent',
             header: ({ column }) => (
-                <DataTableColumnHeader
-                    column={column}
-                    title={t('Messages sent')}
-                />
+                <DataTableColumnHeader column={column} title={t('Messages')} />
             ),
             cell: ({ row }) => (
-                <span className="tabular-nums">
+                <span className="tabular-nums" title={t('Messages (30 days)')}>
                     {formatCount(row.original.sent)}
+                </span>
+            ),
+        },
+        {
+            accessorKey: 'readRate',
+            header: ({ column }) => (
+                <DataTableColumnHeader column={column} title={t('Read rate')} />
+            ),
+            cell: ({ row }) => (
+                <RateRing
+                    rate={row.original.readRate}
+                    good={0.7}
+                    fair={0.4}
+                    none={t('Nothing delivered yet')}
+                />
+            ),
+        },
+        {
+            accessorKey: 'lastRun',
+            header: ({ column }) => (
+                <DataTableColumnHeader column={column} title={t('Last run')} />
+            ),
+            cell: ({ row: { original } }) => (
+                <span className="whitespace-nowrap text-muted-foreground">
+                    {original.lastRun
+                        ? formatAgo(original.lastRun, locale)
+                        : t('Never')}
                 </span>
             ),
         },
@@ -855,16 +913,22 @@ function automationColumns(
     ];
 }
 
-/** Finished runs in which nothing failed. */
-function SuccessRing({ rate }: { rate: number | null }) {
-    const { t } = useTranslation();
-
+/** A share as a ring, green from `good`, orange from `fair`. */
+function RateRing({
+    rate,
+    good,
+    fair,
+    none,
+}: {
+    rate: number | null;
+    good: number;
+    fair: number;
+    /** Why there is no figure. */
+    none: string;
+}) {
     if (rate === null) {
         return (
-            <span
-                className="text-muted-foreground"
-                title={t('No finished run yet')}
-            >
+            <span className="text-muted-foreground" title={none}>
                 –
             </span>
         );
@@ -879,9 +943,9 @@ function SuccessRing({ rate }: { rate: number | null }) {
                 viewBox="0 0 24 24"
                 className={cn(
                     'size-6 -rotate-90 fill-none',
-                    rate >= 0.9
+                    rate >= good
                         ? 'stroke-success'
-                        : rate >= 0.7
+                        : rate >= fair
                           ? 'stroke-warning'
                           : 'stroke-destructive',
                 )}

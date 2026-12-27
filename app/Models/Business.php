@@ -27,10 +27,11 @@ use Illuminate\Support\Str;
  * @property string|null $city
  * @property string $slug
  * @property BusinessStatus $status
+ * @property string|null $whatsapp_monthly_budget USD
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'legal_name', 'logo', 'ice', 'rc', 'if_number', 'phone', 'email', 'address', 'city', 'slug', 'status'])]
+#[Fillable(['name', 'legal_name', 'logo', 'ice', 'rc', 'if_number', 'phone', 'email', 'address', 'city', 'slug', 'status', 'whatsapp_monthly_budget'])]
 class Business extends Model
 {
     /** @use HasFactory<BusinessFactory> */
@@ -45,6 +46,7 @@ class Business extends Model
     {
         return [
             'status' => BusinessStatus::class,
+            'whatsapp_monthly_budget' => 'decimal:2',
         ];
     }
 

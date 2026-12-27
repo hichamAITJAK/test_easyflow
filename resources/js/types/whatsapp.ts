@@ -53,12 +53,20 @@ export type WhatsAppAccount = {
     created_at: string | null;
 };
 
-/** A linked number as the Numbers list shows it. */
-export type WhatsAppNumberRow = WhatsAppAccount & {
+/** A linked number, with what its menu and dialogs need. */
+export type WhatsAppNumber = WhatsAppAccount & {
     stores: { id: number; name: string }[];
-    templates_approved: number;
-    templates_total: number;
-    automations_active: number;
+    /** To send a test message. */
+    approved_templates: WhatsAppTemplate[];
+    /** Names of the active ones. */
+    automations: string[];
+};
+
+/** A linked number as the Numbers page shows it. */
+export type WhatsAppNumberRow = WhatsAppNumber & {
+    /** Customers written to first over the last 24 hours. */
+    reached_today: number;
+    templates: Partial<Record<WhatsAppTemplateStatus, number>>;
 };
 
 /** A number in the section's switcher. */
@@ -239,7 +247,15 @@ export type WhatsAppAutomation = {
     sent_count: number;
     created_at: string | null;
     /** The last 30 days, in the list only. */
-    stats?: { runs: number; finished: number; failed: number };
+    stats?: {
+        runs: number;
+        finished: number;
+        failed: number;
+        sent: number;
+        read_rate: number | null;
+        /** Whenever that was. */
+        last_run_at: string | null;
+    };
 };
 
 /** One traversal of a flow, for an order or a customer's message. */
@@ -258,17 +274,87 @@ export type WhatsAppAutomationRun = {
     created_at: string | null;
 };
 
-export type WhatsAppUsage = {
-    month: string;
+/** What Meta prices a message as; `service` is anything not a template. */
+export type WhatsAppPriceCategory = 'utility' | 'marketing' | 'service';
+
+export type WhatsAppUsageTotals = {
     sent: number;
     delivered: number;
     read: number;
     failed: number;
-    received: number;
-    conversations: number;
-    estimated_cost_usd: number;
-    cost_per_conversation_usd: number;
-    by_day: { date: string; sent: number }[];
+    /** Delivered, and not billed by Meta. */
+    free: number;
+    paid: number;
+    /** USD. */
+    cost: number;
+};
+
+type WhatsAppUsageAnswers = { replied: number; confirmed: number };
+
+export type WhatsAppUsageTemplate = WhatsAppUsageTotals &
+    WhatsAppUsageAnswers & {
+        id: number;
+        name: string;
+        language: string;
+        category: WhatsAppTemplateCategory;
+        account_id: number;
+    };
+
+export type WhatsAppUsage = {
+    range: { from: string; to: string };
+    totals: WhatsAppUsageTotals & WhatsAppUsageAnswers;
+    previous: WhatsAppUsageTotals & WhatsAppUsageAnswers;
+    days: {
+        date: string;
+        sent: Record<WhatsAppPriceCategory, number>;
+        cost: Record<WhatsAppPriceCategory, number>;
+    }[];
+    categories: (WhatsAppUsageTotals & {
+        category: WhatsAppPriceCategory;
+        rate: number;
+    })[];
+    templates: WhatsAppUsageTemplate[];
+    numbers: (WhatsAppUsageTotals & {
+        id: number;
+        phone: string | null;
+        name: string | null;
+        is_default: boolean;
+        stores: string[];
+    })[];
+};
+
+export type WhatsAppUsagePeriod = '7d' | '30d' | 'month' | 'last_month';
+
+export type WhatsAppUsageFilters = {
+    period: WhatsAppUsagePeriod;
+    number: number | null;
+    store: number | null;
+};
+
+/** This month, in USD. */
+export type WhatsAppBudget = {
+    limit: number | null;
+    spent: number;
+    projected: number;
+    ends_on: string;
+    passes_on: string | null;
+};
+
+export type WhatsAppNumberPeriod = '24h' | '7d' | '30d';
+
+export type WhatsAppNumberStats = {
+    totals: WhatsAppUsageTotals;
+    previous: WhatsAppUsageTotals;
+    bars: {
+        /** Start of the slot on the merchant's clock, `yyyy-MM-ddTHH:mm`. */
+        at: string;
+        delivered: number;
+        failed: number;
+        /** Sent, no news from Meta yet. */
+        waiting: number;
+        sent: number;
+        cost: number;
+    }[];
 };
 
 /** Mirrors App\Enums\WhatsAppMessageStatus. */

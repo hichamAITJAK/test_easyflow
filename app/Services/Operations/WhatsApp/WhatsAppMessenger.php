@@ -76,6 +76,28 @@ class WhatsAppMessenger
         ));
     }
 
+    /**
+     * An approved template with sample values, to a phone the team picked.
+     * Its buttons carry nothing the bot acts on, so tapping one never
+     * touches an order that phone may have.
+     */
+    public function sendTest(WhatsAppAccount $account, WhatsAppTemplate $template, string $phone): WhatsAppMessage
+    {
+        $message = $this->log($account, null, $phone, [
+            'template_id' => $template->id,
+            'type' => 'template',
+            'body' => $this->templates->render($template->body, WhatsAppTemplateService::SAMPLE),
+        ]);
+
+        return $this->deliver($message, fn (WhatsAppCloudClient $client): string => $client->sendTemplate(
+            $account->phone_number_id,
+            WhatsAppCloudClient::recipient($phone),
+            WhatsAppTemplateService::metaName($template->name),
+            $template->language,
+            $this->templates->sendComponents($template, WhatsAppTemplateService::SAMPLE, 'test:'),
+        ));
+    }
+
     public function sendText(WhatsAppAccount $account, ?Order $order, string $phone, string $body, ?int $automationId = null): WhatsAppMessage
     {
         $message = $this->log($account, $order, $phone, ['type' => 'text', 'body' => $body, 'automation_id' => $automationId]);

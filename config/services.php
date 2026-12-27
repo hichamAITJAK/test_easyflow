@@ -169,9 +169,15 @@ return [
         'config_id' => env('WHATSAPP_CONFIG_ID'),
         'verify_token' => env('WHATSAPP_VERIFY_TOKEN'),
         'api_version' => env('WHATSAPP_API_VERSION', 'v21.0'),
-        // Informational only (PRD 13.1): what a Moroccan utility
-        // conversation costs the business at Meta, in USD.
-        'utility_conversation_cost_usd' => (float) env('WHATSAPP_UTILITY_COST_USD', 0.04),
+        // Informational only (PRD 13.1): what one delivered message costs
+        // the business at Meta, in USD. Meta's prices for Morocco since
+        // October 1, 2026; "service" is any message that is not a template,
+        // free for the first 1,000 a month on each number.
+        'cost_usd' => [
+            'utility' => (float) env('WHATSAPP_UTILITY_COST_USD', 0.023),
+            'marketing' => (float) env('WHATSAPP_MARKETING_COST_USD', 0.0414),
+            'service' => (float) env('WHATSAPP_SERVICE_COST_USD', 0.023),
+        ],
         // The merchants' clock: "at 10:00" and quiet hours are read in it.
         'timezone' => env('WHATSAPP_TIMEZONE', 'Africa/Casablanca'),
     ],
