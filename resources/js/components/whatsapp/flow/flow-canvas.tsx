@@ -22,6 +22,7 @@ import {
     layoutFlow,
     NODE_HEIGHT,
     NODE_WIDTH,
+    stepKinds,
     stepText,
     stepTitle,
     unapprovedTemplate,
@@ -45,9 +46,11 @@ type CanvasActions = {
     ) => void;
 };
 
-const CanvasContext = createContext<CanvasActions | null>(null);
+const CanvasContext = createContext<
+    (CanvasActions & { allowed: StepKind[] }) | null
+>(null);
 
-function useCanvas(): CanvasActions {
+function useCanvas(): CanvasActions & { allowed: StepKind[] } {
     const value = useContext(CanvasContext);
 
     if (!value) {
@@ -149,7 +152,7 @@ function StepNode({ data: { step } }: NodeProps<StepNodeType>) {
 /** The open end of a branch. */
 function EndNode({ data }: NodeProps<EndNodeType>) {
     const { t } = useTranslation();
-    const { onInsert } = useCanvas();
+    const { allowed, onInsert } = useCanvas();
 
     return (
         <div style={{ width: NODE_WIDTH }} className="flex justify-center">
@@ -160,6 +163,7 @@ function EndNode({ data }: NodeProps<EndNodeType>) {
                 isConnectable={false}
             />
             <AddStepMenu
+                allowed={allowed}
                 onAdd={(kind) => onInsert(data.source, data.branch, kind)}
             >
                 <button
@@ -190,7 +194,7 @@ function FlowEdge({
     data,
 }: EdgeProps<FlowEdgeType>) {
     const { t } = useTranslation();
-    const { onInsert } = useCanvas();
+    const { allowed, onInsert } = useCanvas();
     const [path] = getSmoothStepPath({
         sourceX,
         sourceY,
@@ -232,6 +236,7 @@ function FlowEdge({
                     )}
                     {data?.insertable && (
                         <AddStepMenu
+                            allowed={allowed}
                             onAdd={(kind) => onInsert(source, branch, kind)}
                         >
                             <button
@@ -310,7 +315,9 @@ export function FlowCanvas({
     }, [flow]);
 
     return (
-        <CanvasContext.Provider value={actions}>
+        <CanvasContext.Provider
+            value={{ ...actions, allowed: stepKinds(flow) }}
+        >
             <ReactFlow
                 nodes={nodes}
                 edges={edges}

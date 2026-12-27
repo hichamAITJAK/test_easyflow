@@ -5,9 +5,8 @@ namespace App\Enums;
 use App\Models\Order;
 
 /**
- * The order and shipping triggers of the catalog (PRD 13.6). First,
- * returning and blacklisted customers are conditions on any of these;
- * message triggers come with keyword automations (Phase 3).
+ * The triggers of the catalog (PRD 13.6). First, returning and
+ * blacklisted customers are conditions on any of these.
  */
 enum WhatsAppAutomationTrigger: string
 {
@@ -20,6 +19,7 @@ enum WhatsAppAutomationTrigger: string
     case OUT_FOR_DELIVERY = 'out_for_delivery';
     case DELIVERED = 'delivered';
     case RETURNED = 'returned';
+    case MESSAGE_RECEIVED = 'message_received';
 
     public function label(): string
     {
@@ -33,14 +33,16 @@ enum WhatsAppAutomationTrigger: string
             self::OUT_FOR_DELIVERY => 'Out for delivery',
             self::DELIVERED => 'Delivered',
             self::RETURNED => 'Returned or refused',
+            self::MESSAGE_RECEIVED => 'Message received',
         };
     }
 
-    /** @return 'order'|'shipping' */
+    /** @return 'order'|'shipping'|'message' */
     public function category(): string
     {
         return match ($this) {
             self::SHIPMENT_CREATED, self::OUT_FOR_DELIVERY, self::DELIVERED, self::RETURNED => 'shipping',
+            self::MESSAGE_RECEIVED => 'message',
             default => 'order',
         };
     }
@@ -75,6 +77,9 @@ enum WhatsAppAutomationTrigger: string
                 OrderDeliveryStatus::RETURNED_IN_TRANSIT,
                 OrderDeliveryStatus::RETURN_RECEIVED,
             ], true),
+            // Never waits. A run found waiting here started from an order,
+            // before the flow was changed to answer messages.
+            self::MESSAGE_RECEIVED => false,
         };
     }
 }

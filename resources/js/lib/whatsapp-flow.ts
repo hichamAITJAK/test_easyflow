@@ -1,9 +1,12 @@
 import { confirmationStatusLabels } from '@/lib/order-status';
 import type {
     OrderConfirmationStatus,
+    WhatsAppAutomationTrigger,
     WhatsAppFlow,
     WhatsAppFlowBranch,
     WhatsAppFlowNode,
+    WhatsAppKeywordMatch,
+    WhatsAppKeywordTrigger,
     WhatsAppRule,
     WhatsAppRuleField,
     WhatsAppTemplate,
@@ -34,6 +37,7 @@ export type StepKind =
     | 'condition'
     | 'delay'
     | 'send_template'
+    | 'send_text'
     | 'set_status'
     | 'flag_agent'
     | 'assign_agent';
@@ -42,10 +46,53 @@ export const stepKindLabels: Record<StepKind, string> = {
     condition: 'Condition',
     delay: 'Wait',
     send_template: 'Send a template',
+    send_text: 'Reply',
     set_status: 'Change the order status',
     flag_agent: 'Hand over to an agent',
     assign_agent: 'Assign to an agent',
 };
+
+/** What may follow a trigger. Mirrors WhatsAppFlowValidator::fitTrigger. */
+export function stepKinds(flow: WhatsAppFlow): StepKind[] {
+    return answersMessages(flow)
+        ? ['send_text', 'flag_agent', 'assign_agent', 'condition']
+        : [
+              'send_template',
+              'flag_agent',
+              'assign_agent',
+              'set_status',
+              'delay',
+              'condition',
+          ];
+}
+
+export function answersMessages(flow: WhatsAppFlow): boolean {
+    return flow.nodes.some(
+        (n) => n.type === 'trigger' && n.data.trigger === 'message_received',
+    );
+}
+
+export const matchLabels: Record<WhatsAppKeywordMatch, string> = {
+    contains: 'contains',
+    exact: 'is exactly',
+    starts: 'starts with',
+};
+
+/** Mirrors App\Services\Operations\WhatsApp\WhatsAppReplyText. */
+export const replyVariables: Record<string, string> = {
+    customer_name: 'Customer name',
+    order_reference: 'Order number',
+    delivery_status: 'Delivery status',
+    product: 'Product',
+    total: 'Total',
+    store_name: 'Store',
+};
+
+export function needsOrder(text: string): boolean {
+    return /\{\{\s*(order_reference|delivery_status|product|total)\s*\}\}/.test(
+        text,
+    );
+}
 
 export const settableStatuses = ['confirmed', 'cancelled', 'fake'] as const;
 
@@ -126,6 +173,12 @@ export function newStep(kind: StepKind): WhatsAppFlowNode {
                 id,
                 type: 'action',
                 data: { action: 'send_template', template_id: null },
+            };
+        case 'send_text':
+            return {
+                id,
+                type: 'action',
+                data: { action: 'send_text', text: '', text_without_order: '' },
             };
         case 'set_status':
             return {
@@ -350,10 +403,24 @@ function ruleIsComplete(rule: WhatsAppRule): boolean {
 }
 
 /** What still has to be filled in before the flow can be saved. */
-export function stepProblem(node: WhatsAppFlowNode): string | null {
+export function stepProblem(
+    node: WhatsAppFlowNode,
+    flow: WhatsAppFlow,
+): string | null {
+    const kind = node.type === 'action' ? node.data.action : node.type;
+
+    if (kind !== 'trigger' && !stepKinds(flow).includes(kind)) {
+        return kind === 'send_text'
+            ? 'Only possible when a message starts the flow. Send a template instead.'
+            : 'Not possible when a message starts the flow. Remove this step.';
+    }
+
     switch (node.type) {
         case 'trigger':
-            return null;
+            return node.data.trigger === 'message_received' &&
+                node.data.keywords.length === 0
+                ? 'Add at least one word.'
+                : null;
         case 'condition':
             return node.data.groups.flat().every(ruleIsComplete)
                 ? null
@@ -369,6 +436,10 @@ export function stepProblem(node: WhatsAppFlowNode): string | null {
         case 'action':
             if (node.data.action === 'send_template') {
                 return node.data.template_id ? null : 'Choose a template.';
+            }
+
+            if (node.data.action === 'send_text') {
+                return node.data.text.trim() ? null : 'Write the reply.';
             }
 
             if (node.data.action === 'assign_agent') {
@@ -463,6 +534,13 @@ export function stepText(
 ): string {
     switch (node.type) {
         case 'trigger':
+            if (node.data.trigger === 'message_received') {
+                return `${t('Message')} ${t(matchLabels[node.data.match])} ${
+                    node.data.keywords.map((word) => `"${word}"`).join(', ') ||
+                    '…'
+                }`;
+            }
+
             return t(
                 ctx.triggers.find((tr) => tr.value === node.data.trigger)
                     ?.label ?? node.data.trigger,
@@ -498,6 +576,8 @@ export function stepText(
                               (tpl) => tpl.id === data.template_id,
                           )?.name ?? t('a deleted template'))
                         : t('No template chosen');
+                case 'send_text':
+                    return data.text.trim() || t('No text yet');
                 case 'set_status':
                     return t(confirmationStatusLabels[data.status]);
                 case 'flag_agent':
@@ -523,10 +603,16 @@ export function flowSentence(
         (n) => n.type === 'trigger',
     );
     let otherBranch = false;
+    // Replies can be long; the list only needs to say which one it is.
+    const short = (words: string) =>
+        words.length > 60 ? `${words.slice(0, 60).trimEnd()}…` : words;
 
     while (node) {
         const current: WhatsAppFlowNode = node;
-        const words = stepText(current, ctx, t);
+        const words =
+            current.type === 'action' && current.data.action === 'send_text'
+                ? short(stepText(current, ctx, t))
+                : stepText(current, ctx, t);
         const text =
             current.type === 'condition'
                 ? words.charAt(0).toLowerCase() + words.slice(1)
@@ -564,15 +650,25 @@ export type Recipe = {
 
 /** Trigger, then each step after the previous one ("yes" of a condition). */
 function chain(
-    trigger: Extract<WhatsAppFlowNode, { type: 'trigger' }>['data']['trigger'],
+    trigger:
+        | Exclude<WhatsAppAutomationTrigger, 'message_received'>
+        | WhatsAppKeywordTrigger,
     steps: WhatsAppFlowNode[],
 ): WhatsAppFlow {
     const start = newFlow();
-    start.nodes = [{ id: 'trigger', type: 'trigger', data: { trigger } }];
+    start.nodes = [
+        {
+            id: 'trigger',
+            type: 'trigger',
+            data: typeof trigger === 'string' ? { trigger } : trigger,
+        },
+    ];
 
     let previous: WhatsAppFlowNode = start.nodes[0];
 
-    return steps.reduce((flow, step) => {
+    return steps.reduce((flow, built, i) => {
+        // Not random: the server renders this same flow.
+        const step = { ...built, id: `step-${i + 1}` };
         const next = insertStep(
             flow,
             previous.id,
@@ -614,7 +710,60 @@ const when = (rule: WhatsAppRule): WhatsAppFlowNode => ({
 const noReply = () =>
     when({ field: 'customer_replied', op: 'is', value: 'no' });
 
+const wrote = (keywords: string[]): WhatsAppKeywordTrigger => ({
+    trigger: 'message_received',
+    match: 'contains',
+    keywords,
+});
+
+const reply = (text: string, withoutOrder = ''): WhatsAppFlowNode => ({
+    id: newId(),
+    type: 'action',
+    data: { action: 'send_text', text, text_without_order: withoutOrder },
+});
+
 export const recipes: Recipe[] = [
+    {
+        key: 'where-is-order',
+        name: 'Answer "where is my order?"',
+        description:
+            'When a customer asks, reply with the delivery status of their order.',
+        build: () =>
+            chain(
+                wrote([
+                    'où est ma commande',
+                    'où en est ma commande',
+                    'fin wslat',
+                    'suivi',
+                    'فين وصلات',
+                    'فين الطلبية',
+                ]),
+                [
+                    reply(
+                        'Bonjour {{customer_name}}, votre commande {{order_reference}} : {{delivery_status}}.',
+                        'Bonjour, nous ne trouvons pas de commande avec ce numéro. Avec quel numéro avez-vous commandé ?',
+                    ),
+                ],
+            ),
+    },
+    {
+        key: 'price',
+        name: 'Answer price questions',
+        description: 'You write the reply; the usual words are ready.',
+        build: () =>
+            chain(
+                wrote([
+                    'prix',
+                    'combien',
+                    'ch7al',
+                    'chhal',
+                    'taman',
+                    'بشحال',
+                    'ثمن',
+                ]),
+                [reply('')],
+            ),
+    },
     {
         key: 'reminder',
         name: 'Remind customers who did not reply',

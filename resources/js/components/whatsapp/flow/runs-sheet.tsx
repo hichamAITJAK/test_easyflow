@@ -45,6 +45,9 @@ const reasons: Record<string, string> = {
     agent_missing: 'the agent is gone',
     number_inactive: 'the number is not active',
     template_not_approved: 'the template is not approved',
+    no_order: 'the customer has no order',
+    no_message: 'there is no message to answer',
+    opted_out: 'the customer unsubscribed',
     no_phone: 'the order has no phone number',
 };
 
@@ -65,6 +68,12 @@ function stepLine(
 
     switch (step.type) {
         case 'trigger':
+            if (step.result === 'message_received') {
+                return t('The customer wrote ":word"', {
+                    word: step.detail ?? '',
+                });
+            }
+
             return t(
                 triggers.find((tr) => tr.value === step.result)?.label ??
                     step.result,
@@ -84,6 +93,10 @@ function stepLine(
             return step.result === 'sent'
                 ? t('Sent :name', { name: step.detail ?? '' })
                 : t('Could not send :name', { name: step.detail ?? '' });
+        case 'send_text':
+            return step.result === 'sent'
+                ? t('Reply sent')
+                : t('Could not send the reply');
         case 'set_status':
             return t('Status changed to :status', {
                 status: t(
@@ -101,7 +114,7 @@ function stepLine(
     }
 }
 
-/** What the flow did for each order, latest first. */
+/** What the flow did each time, latest first. */
 export function RunsSheet({
     runs,
     triggers,
@@ -133,7 +146,7 @@ export function RunsSheet({
                 <SheetHeader>
                     <SheetTitle>{t('Activity')}</SheetTitle>
                     <SheetDescription>
-                        {t('The last 30 orders that went through this flow.')}
+                        {t('The last 30 times this flow ran.')}
                     </SheetDescription>
                 </SheetHeader>
                 <div className="flex-1 overflow-y-auto px-4 pb-4">
@@ -143,7 +156,7 @@ export function RunsSheet({
                                 <EmptyTitle>{t('Nothing yet')}</EmptyTitle>
                                 <EmptyDescription>
                                     {t(
-                                        'Each order that starts this flow will show here, step by step.',
+                                        'Each time this flow runs, it shows here step by step.',
                                     )}
                                 </EmptyDescription>
                             </EmptyHeader>
@@ -153,13 +166,19 @@ export function RunsSheet({
                             {runs.map((run) => (
                                 <li key={run.id} className="space-y-2 py-4">
                                     <div className="flex items-center justify-between gap-3">
-                                        <Link
-                                            href={showOrder(run.order_id)}
-                                            className="text-sm font-medium hover:underline"
-                                        >
-                                            {run.order_reference ??
-                                                `#${run.order_id}`}
-                                        </Link>
+                                        {run.order_id === null ? (
+                                            <span className="text-sm text-muted-foreground">
+                                                {t('Customer without an order')}
+                                            </span>
+                                        ) : (
+                                            <Link
+                                                href={showOrder(run.order_id)}
+                                                className="text-sm font-medium hover:underline"
+                                            >
+                                                {run.order_reference ??
+                                                    `#${run.order_id}`}
+                                            </Link>
+                                        )}
                                         <Badge
                                             variant={
                                                 run.status === 'failed'

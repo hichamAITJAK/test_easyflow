@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ArrowLeft, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -63,6 +63,7 @@ export default function AutomationBuilder({
     runs,
 }: Props) {
     const { t } = useTranslation();
+    const { url } = usePage();
 
     const [initial] = useState(() => {
         if (automation) {
@@ -73,9 +74,7 @@ export default function AutomationBuilder({
             };
         }
 
-        const key = new URLSearchParams(
-            typeof window === 'undefined' ? '' : window.location.search,
-        ).get('recipe');
+        const key = new URLSearchParams(url.split('?')[1]).get('recipe');
         const recipe = recipes.find((r) => r.key === key);
 
         return {
@@ -111,7 +110,7 @@ export default function AutomationBuilder({
         const found: Record<string, string> = {};
 
         for (const node of flow.nodes) {
-            const problem = stepProblem(node);
+            const problem = stepProblem(node, flow);
 
             if (problem && checked) {
                 found[node.id] = t(problem);
@@ -184,7 +183,7 @@ export default function AutomationBuilder({
             return;
         }
 
-        if (flow.nodes.some((node) => stepProblem(node))) {
+        if (flow.nodes.some((node) => stepProblem(node, flow))) {
             toast.error(t('Some steps are not complete.'), {
                 position: 'top-center',
             });

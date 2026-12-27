@@ -5,21 +5,25 @@ namespace App\Services\Operations\WhatsApp;
 use App\Enums\OrderCancelReason;
 use App\Enums\OrderConfirmationStatus;
 use App\Enums\UserRole;
+use App\Enums\WhatsAppAutomationTrigger;
 use App\Models\Order;
 use App\Models\Scopes\BusinessScope;
 use App\Models\User;
 use App\Models\WhatsAppAccount;
 use App\Models\WhatsAppAutomation;
 use App\Models\WhatsAppAutomationRun;
+use App\Models\WhatsAppMessage;
 use App\Models\WhatsAppScheduledStep;
 use App\Models\WhatsAppTemplate;
 use App\Services\Operations\Orders\OrderService;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Walks one automation's graph for one order (PRD 13.6): takes the yes or
+ * Walks one automation's graph for one order, or for one message a
+ * customer wrote (PRD 13.6): takes the yes or
  * no edge out of each condition, runs actions, and turns a wait into a
  * scheduled row the run resumes from. Every step is written to the run.
  */
@@ -30,11 +34,16 @@ class WhatsAppFlowWalker
     /** Statuses an automation may give an order still awaiting an outcome. */
     public const SETTABLE_STATUSES = ['confirmed', 'cancelled', 'fake'];
 
+    /** A keyword automation answers the same customer once in this long. */
+    public const ANSWER_EVERY_MINUTES = 60;
+
     public function __construct(
         private readonly WhatsAppConditionEvaluator $conditions,
         private readonly WhatsAppClock $clock,
         private readonly WhatsAppMessenger $messenger,
         private readonly OrderService $orders,
+        private readonly WhatsAppReplyText $replies,
+        private readonly WhatsAppOptoutService $optouts,
     ) {}
 
     public function start(WhatsAppAutomation $automation, Order $order): void
@@ -55,6 +64,69 @@ class WhatsAppFlowWalker
 
         $run->record($trigger, 'trigger', $automation->trigger->value);
         $this->walk($run, $automation, $order, $automation->nextNodeId($trigger));
+    }
+
+    /**
+     * Answer a customer's message. Counting and claiming happen under a
+     * lock on the automation: two messages in the same second still get
+     * one answer.
+     */
+    public function answer(WhatsAppAutomation $automation, WhatsAppMessage $message, string $keyword): void
+    {
+        $trigger = $automation->triggerNodeId();
+
+        if ($trigger === null || $automation->trigger !== WhatsAppAutomationTrigger::MESSAGE_RECEIVED) {
+            return;
+        }
+
+        $hash = WhatsAppOptoutService::hash($message->customer_phone);
+        $order = $this->orderBehind($message, $hash);
+
+        $run = DB::transaction(function () use ($automation, $order, $hash): ?WhatsAppAutomationRun {
+            WhatsAppAutomation::withoutGlobalScopes()->whereKey($automation->id)->lockForUpdate()->first();
+
+            $answered = WhatsAppAutomationRun::withoutGlobalScopes()
+                ->where('automation_id', $automation->id)
+                ->where('customer_phone_hash', $hash)
+                ->where('created_at', '>', now()->subMinutes(self::ANSWER_EVERY_MINUTES))
+                ->exists();
+
+            return $answered ? null : WhatsAppAutomationRun::create([
+                'business_id' => $automation->business_id,
+                'automation_id' => $automation->id,
+                'order_id' => $order?->id,
+                'customer_phone_hash' => $hash,
+                'status' => WhatsAppAutomationRun::RUNNING,
+                'steps' => [],
+            ]);
+        });
+
+        if ($run === null) {
+            return;
+        }
+
+        $run->record($trigger, 'trigger', $automation->trigger->value, $keyword);
+        $this->walk($run, $automation, $order, $automation->nextNodeId($trigger), $message);
+    }
+
+    /** The order the customer quoted, else their latest one. */
+    private function orderBehind(WhatsAppMessage $message, string $hash): ?Order
+    {
+        $quoted = $message->reply_to_meta_message_id
+            ? WhatsAppMessage::withoutGlobalScopes()
+                ->where('whatsapp_account_id', $message->whatsapp_account_id)
+                ->where('meta_message_id', $message->reply_to_meta_message_id)
+                ->value('order_id')
+            : null;
+
+        $orders = fn () => Order::withoutGlobalScope(BusinessScope::class)->where('business_id', $message->business_id);
+
+        return ($quoted ? $orders()->whereKey($quoted)->first() : null) ?? $orders()
+            ->where('customer_phone_hash', $hash)
+            ->where('is_test', false)
+            ->latest('ordered_at')
+            ->latest('id')
+            ->first();
     }
 
     public function resume(WhatsAppScheduledStep $step): void
@@ -89,7 +161,7 @@ class WhatsAppFlowWalker
         $this->walk($run, $automation, $order, $step->node_id);
     }
 
-    private function walk(WhatsAppAutomationRun $run, WhatsAppAutomation $automation, Order $order, ?string $nodeId): void
+    private function walk(WhatsAppAutomationRun $run, WhatsAppAutomation $automation, ?Order $order, ?string $nodeId, ?WhatsAppMessage $message = null): void
     {
         try {
             // A saved flow is a tree, so this ends; the cap covers a row
@@ -102,7 +174,8 @@ class WhatsAppFlowWalker
                 }
 
                 if ($node['type'] === 'condition') {
-                    $yes = $this->conditions->passes($node['data']['groups'] ?? [], $order);
+                    // Conditions are about an order: without one, none holds.
+                    $yes = $order !== null && $this->conditions->passes($node['data']['groups'] ?? [], $order);
                     $run->record($nodeId, 'condition', $yes ? 'yes' : 'no');
                     $nodeId = $automation->nextNodeId($nodeId, $yes ? 'true' : 'false');
 
@@ -121,7 +194,7 @@ class WhatsAppFlowWalker
                     break;
                 }
 
-                if ($node['type'] === 'action' && $this->act($run, $automation, $order, $node) === false) {
+                if ($node['type'] === 'action' && $this->act($run, $automation, $order, $node, $message) === false) {
                     return;
                 }
 
@@ -142,10 +215,22 @@ class WhatsAppFlowWalker
      * @param  array<string, mixed>  $node
      * @return bool false when the run now waits for quiet hours to end
      */
-    private function act(WhatsAppAutomationRun $run, WhatsAppAutomation $automation, Order $order, array $node): bool
+    private function act(WhatsAppAutomationRun $run, WhatsAppAutomation $automation, ?Order $order, array $node, ?WhatsAppMessage $message): bool
     {
         $id = (string) $node['id'];
         $data = $node['data'];
+
+        if (($data['action'] ?? null) === 'send_text') {
+            $this->reply($run, $automation, $order, $id, $data, $message);
+
+            return true;
+        }
+
+        if ($order === null) {
+            $run->record($id, (string) ($data['action'] ?? 'action'), 'skipped', 'no_order');
+
+            return true;
+        }
 
         switch ($data['action'] ?? null) {
             case 'send_template':
@@ -181,6 +266,46 @@ class WhatsAppFlowWalker
         }
 
         return true;
+    }
+
+    /**
+     * A free text back to the customer who wrote. Quiet hours do not hold
+     * it: the customer is there, waiting.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function reply(WhatsAppAutomationRun $run, WhatsAppAutomation $automation, ?Order $order, string $nodeId, array $data, ?WhatsAppMessage $message): void
+    {
+        $account = WhatsAppAccount::withoutGlobalScopes()->find($automation->whatsapp_account_id);
+
+        $problem = match (true) {
+            $message === null => 'no_message',
+            ! $account?->isActive() => 'number_inactive',
+            $this->optouts->has($automation->business_id, (string) $run->customer_phone_hash) => 'opted_out',
+            default => null,
+        };
+
+        if ($account === null || $message === null || $problem !== null) {
+            $run->record($nodeId, 'send_text', 'skipped', $problem ?? 'number_inactive');
+
+            return;
+        }
+
+        $text = $this->replies->for((string) ($data['text'] ?? ''), $data['text_without_order'] ?? null, $order, $account);
+
+        if ($text === null) {
+            $run->record($nodeId, 'send_text', 'skipped', 'no_order');
+
+            return;
+        }
+
+        $failed = $this->messenger->sendText($account, $order, $message->customer_phone, $text, $automation->id)->status->value === 'failed';
+
+        if (! $failed) {
+            $automation->increment('sent_count');
+        }
+
+        $run->record($nodeId, 'send_text', $failed ? 'failed' : 'sent');
     }
 
     private function send(WhatsAppAutomationRun $run, WhatsAppAutomation $automation, Order $order, string $nodeId, int $templateId): bool

@@ -75,12 +75,28 @@ export type WhatsAppAutomationTrigger =
     | 'shipment_created'
     | 'out_for_delivery'
     | 'delivered'
-    | 'returned';
+    | 'returned'
+    | 'message_received';
+
+export type WhatsAppKeywordMatch = 'contains' | 'exact' | 'starts';
+
+export type WhatsAppKeywordTrigger = {
+    trigger: 'message_received';
+    match: WhatsAppKeywordMatch;
+    keywords: string[];
+};
+
+export type WhatsAppReplyAction = {
+    action: 'send_text';
+    text: string;
+    /** Sent instead when the text speaks of an order there is none of. */
+    text_without_order: string;
+};
 
 export type WhatsAppTriggerOption = {
     value: WhatsAppAutomationTrigger;
     label: string;
-    category: 'order' | 'shipping';
+    category: 'order' | 'shipping' | 'message';
 };
 
 export type WhatsAppRuleField =
@@ -102,7 +118,17 @@ export type WhatsAppRule = {
 
 /** One step of a flow. Checked by WhatsAppFlowValidator on save. */
 export type WhatsAppFlowNode = { id: string } & (
-    | { type: 'trigger'; data: { trigger: WhatsAppAutomationTrigger } }
+    | {
+          type: 'trigger';
+          data:
+              | {
+                    trigger: Exclude<
+                        WhatsAppAutomationTrigger,
+                        'message_received'
+                    >;
+                }
+              | WhatsAppKeywordTrigger;
+      }
     /** Outer array = OR, inner arrays = AND. */
     | { type: 'condition'; data: { groups: WhatsAppRule[][] } }
     | {
@@ -119,6 +145,7 @@ export type WhatsAppFlowNode = { id: string } & (
           type: 'action';
           data:
               | { action: 'send_template'; template_id: number | null }
+              | WhatsAppReplyAction
               | {
                     action: 'set_status';
                     status: 'confirmed' | 'cancelled' | 'fake';
@@ -154,10 +181,10 @@ export type WhatsAppAutomation = {
     created_at: string | null;
 };
 
-/** One traversal of a flow for one order. */
+/** One traversal of a flow, for an order or a customer's message. */
 export type WhatsAppAutomationRun = {
     id: number;
-    order_id: number;
+    order_id: number | null;
     order_reference: string | null;
     status: 'running' | 'waiting' | 'done' | 'dropped' | 'failed';
     steps: {

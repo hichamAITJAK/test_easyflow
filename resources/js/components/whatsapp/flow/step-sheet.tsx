@@ -24,26 +24,36 @@ import {
     SheetTitle,
 } from '@/components/ui/sheet';
 import { ConditionEditor } from '@/components/whatsapp/flow/condition-editor';
+import { KeywordFields } from '@/components/whatsapp/flow/keyword-fields';
+import { ReplyFields } from '@/components/whatsapp/flow/reply-fields';
 import { TemplatePreview } from '@/components/whatsapp/template-preview';
 import { TemplateStatusBadge } from '@/components/whatsapp/template-status-badge';
 import { useTranslation } from '@/hooks/use-translation';
 import { confirmationStatusLabels } from '@/lib/order-status';
 import { settableStatuses, stepTitle } from '@/lib/whatsapp-flow';
 import type { FlowContext } from '@/lib/whatsapp-flow';
-import type { WhatsAppFlowNode } from '@/types';
+import type { WhatsAppFlowNode, WhatsAppTriggerOption } from '@/types';
 
 const help: Record<string, string> = {
-    trigger: 'What happens to an order to start this flow.',
+    trigger: 'What starts this flow.',
     condition:
-        'The flow continues on "Yes" when the order matches, on "No" otherwise.',
+        'The flow continues on "Yes" when the order matches, on "No" otherwise, or when there is no order.',
     delay: 'If the order moves on in the meantime, the rest of the flow is dropped.',
     send_template: 'The customer receives this message from this number.',
+    send_text:
+        'Sent as a normal message, so Meta has nothing to approve. Quiet hours do not hold it.',
     set_status:
         'Only applies while the order is still open. An agent’s decision is never changed.',
     flag_agent:
         'The order goes to the top of the confirmation queue, marked for a call.',
     assign_agent: 'This agent becomes responsible for the order.',
 };
+
+const categoryLabels = {
+    order: 'Order',
+    shipping: 'Shipping',
+    message: 'Message',
+} as const;
 
 type Props = {
     step: WhatsAppFlowNode | null;
@@ -116,25 +126,36 @@ function StepFields({
     const error = <FieldError errors={[{ message: problem }]} />;
 
     if (step.type === 'trigger') {
-        return (
+        const { data } = step;
+        const list = (categories: WhatsAppTriggerOption['category'][]) => (
             <RadioGroup
-                value={step.data.trigger}
+                value={data.trigger}
                 onValueChange={(value: string) => {
                     const trigger = ctx.triggers.find(
                         (tr) => tr.value === value,
                     );
 
                     if (trigger) {
-                        onChange({ ...step, data: { trigger: trigger.value } });
+                        onChange({
+                            ...step,
+                            data:
+                                trigger.value === 'message_received'
+                                    ? {
+                                          trigger: 'message_received',
+                                          match: 'contains',
+                                          keywords: [],
+                                      }
+                                    : { trigger: trigger.value },
+                        });
                     }
                 }}
                 className="gap-6"
                 aria-label={t('Trigger')}
             >
-                {(['order', 'shipping'] as const).map((category) => (
+                {categories.map((category) => (
                     <div key={category} className="space-y-1">
                         <p className="mb-2 text-sm font-medium text-muted-foreground">
-                            {category === 'order' ? t('Order') : t('Shipping')}
+                            {t(categoryLabels[category])}
                         </p>
                         {ctx.triggers
                             .filter((tr) => tr.category === category)
@@ -150,6 +171,20 @@ function StepFields({
                     </div>
                 ))}
             </RadioGroup>
+        );
+
+        return (
+            <>
+                {list(['message'])}
+                {data.trigger === 'message_received' && (
+                    <KeywordFields
+                        data={data}
+                        problem={problem}
+                        onChange={(next) => onChange({ ...step, data: next })}
+                    />
+                )}
+                {list(['order', 'shipping'])}
+            </>
         );
     }
 
@@ -348,6 +383,17 @@ function StepFields({
                     />
                 )}
             </>
+        );
+    }
+
+    if (data.action === 'send_text') {
+        return (
+            <ReplyFields
+                data={data}
+                sample={sample}
+                problem={problem}
+                onChange={(next) => onChange({ ...step, data: next })}
+            />
         );
     }
 

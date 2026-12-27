@@ -26,7 +26,7 @@ class WhatsAppOptoutService
      */
     public function isStop(?string $text): bool
     {
-        $normalized = $this->normalize((string) $text);
+        $normalized = self::normalize((string) $text);
 
         if ($normalized === '') {
             return false;
@@ -70,7 +70,8 @@ class WhatsAppOptoutService
         return hash('sha256', PhoneNumber::format($phone) ?? $phone);
     }
 
-    private function normalize(string $text): string
+    /** Lower case, no Latin accents, words separated by one space. */
+    public static function normalize(string $text): string
     {
         // Latin accents only: ascii() would transliterate Arabic.
         $text = (string) preg_replace_callback('/[\x{00C0}-\x{017F}]/u', fn (array $m): string => Str::ascii($m[0]), $text);

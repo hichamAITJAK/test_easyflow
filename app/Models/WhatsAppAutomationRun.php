@@ -10,20 +10,22 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * One traversal of an automation for one order (PRD 13.6: every traversal
- * is logged for debugging). Steps carry no customer data.
+ * One traversal of an automation, for an order or for a customer's
+ * message with or without one (PRD 13.6: every traversal is logged for
+ * debugging). Steps carry no customer data.
  *
  * @property int $id
  * @property int $business_id
  * @property int $automation_id
- * @property int $order_id
+ * @property int|null $order_id
+ * @property string|null $customer_phone_hash
  * @property string $status
  * @property array<int, array{at: string, node: string, type: string, result: string, detail: string|null}> $steps
  * @property Carbon|null $finished_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['business_id', 'automation_id', 'order_id', 'status', 'steps', 'finished_at'])]
+#[Fillable(['business_id', 'automation_id', 'order_id', 'customer_phone_hash', 'status', 'steps', 'finished_at'])]
 #[ScopedBy([BusinessScope::class])]
 class WhatsAppAutomationRun extends Model
 {

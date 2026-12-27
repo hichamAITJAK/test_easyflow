@@ -1,5 +1,4 @@
 import { Plus, X } from 'lucide-react';
-import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { MultiCombobox } from '@/components/ui/multi-combobox';
@@ -10,6 +9,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { CommaListInput } from '@/components/whatsapp/flow/comma-list-input';
 import { useTranslation } from '@/hooks/use-translation';
 import { confirmationStatusLabels } from '@/lib/order-status';
 import {
@@ -259,7 +259,14 @@ function RuleValue({
             );
 
         case 'customer_city':
-            return <CityInput value={list} onChange={onChange} />;
+            return (
+                <CommaListInput
+                    value={list}
+                    onChange={onChange}
+                    placeholder="Casablanca, Rabat"
+                    aria-label={t('Cities, separated by commas')}
+                />
+            );
 
         case 'store_id':
             return (
@@ -299,33 +306,4 @@ function RuleValue({
                 />
             );
     }
-}
-
-/** Keeps the text as typed; the rule gets the cities in it. */
-function CityInput({
-    value,
-    onChange,
-}: {
-    value: string[];
-    onChange: (cities: string[]) => void;
-}) {
-    const { t } = useTranslation();
-    const [text, setText] = useState(value.join(', '));
-
-    return (
-        <Input
-            value={text}
-            onChange={(e) => {
-                setText(e.target.value);
-                onChange(
-                    e.target.value
-                        .split(',')
-                        .map((city) => city.trim())
-                        .filter(Boolean),
-                );
-            }}
-            placeholder="Casablanca, Rabat"
-            aria-label={t('Cities, separated by commas')}
-        />
-    );
 }

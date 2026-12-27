@@ -66,9 +66,9 @@ class WhatsAppMessenger
         ));
     }
 
-    public function sendText(WhatsAppAccount $account, ?Order $order, string $phone, string $body): WhatsAppMessage
+    public function sendText(WhatsAppAccount $account, ?Order $order, string $phone, string $body, ?int $automationId = null): WhatsAppMessage
     {
-        $message = $this->log($account, $order, $phone, ['type' => 'text', 'body' => $body]);
+        $message = $this->log($account, $order, $phone, ['type' => 'text', 'body' => $body, 'automation_id' => $automationId]);
 
         return $this->deliver($message, fn (WhatsAppCloudClient $client): string => $client->sendText(
             $account->phone_number_id,

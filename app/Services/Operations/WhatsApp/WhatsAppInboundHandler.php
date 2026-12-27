@@ -9,6 +9,7 @@ use App\Enums\WhatsAppTemplateStatus;
 use App\Events\WhatsApp\WhatsAppInboundReceived;
 use App\Events\WhatsApp\WhatsAppMessageStatusChanged;
 use App\Events\WhatsApp\WhatsAppTemplateReviewed;
+use App\Jobs\WhatsApp\AnswerWhatsAppMessageJob;
 use App\Models\CustomerOptout;
 use App\Models\Order;
 use App\Models\OrderStatusEvent;
@@ -46,6 +47,7 @@ class WhatsAppInboundHandler
         private readonly OrderService $orders,
         private readonly WhatsAppMessenger $messenger,
         private readonly WhatsAppOptoutService $optouts,
+        private readonly WhatsAppKeywordMatcher $keywords,
     ) {}
 
     /**
@@ -169,6 +171,8 @@ class WhatsAppInboundHandler
 
         if (in_array($type, ['text', 'button'], true) && $this->optouts->isStop($body)) {
             $this->optOut($account, $recipient, $phone, $language);
+        } elseif ($type === 'text') {
+            $this->answerKeyword($account, $message, isset($payload['timestamp']) ? (int) $payload['timestamp'] : null);
         }
 
         if ($order !== null && $buttonPayload !== null) {
@@ -176,6 +180,24 @@ class WhatsAppInboundHandler
         }
 
         WhatsAppInboundReceived::dispatch($message);
+    }
+
+    /**
+     * Start the keyword automation this text asks for, if any (PRD 13.6).
+     */
+    private function answerKeyword(WhatsAppAccount $account, WhatsAppMessage $message, ?int $writtenAt): void
+    {
+        // Meta delivers late after an outage: past 24 hours a free text is
+        // refused, and the customer has long moved on.
+        if (! config('services.whatsapp.enabled', true) || ($writtenAt !== null && $writtenAt < now()->subDay()->getTimestamp())) {
+            return;
+        }
+
+        $match = $this->keywords->find($account, (string) $message->body);
+
+        if ($match !== null) {
+            AnswerWhatsAppMessageJob::dispatchAfterResponse($match['automation']->id, $message->id, $match['keyword']);
+        }
     }
 
     /**

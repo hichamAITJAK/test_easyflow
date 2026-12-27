@@ -22,7 +22,7 @@ class StoreAutomationRequest extends FormRequest
 
         return [
             'name' => ['required', 'string', 'max:120'],
-            'trigger' => ['required', Rule::enum(WhatsAppAutomationTrigger::class)],
+            'trigger' => ['required', Rule::enum(WhatsAppAutomationTrigger::class)->except(WhatsAppAutomationTrigger::MESSAGE_RECEIVED)],
             'template_id' => ['required', 'integer', Rule::exists('whatsapp_templates', 'id')->where('business_id', $businessId)],
             'store_ids' => ['nullable', 'array'],
             'store_ids.*' => ['integer', Rule::exists('stores', 'id')->where('business_id', $businessId)],

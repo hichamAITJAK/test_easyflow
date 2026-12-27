@@ -23,6 +23,10 @@ class WhatsAppFlowValidator
     /** Longest wait: 30 days, whatever the unit. */
     private const MAX_WAIT = ['minutes' => 43200, 'hours' => 720, 'days' => 30];
 
+    private const MAX_KEYWORDS = 30;
+
+    private const MAX_REPLY = 1000;
+
     /** @var array<string, array<int, string>> field → operators */
     private const OPERATORS = [
         'store_id' => ['in', 'not_in'],
@@ -38,6 +42,8 @@ class WhatsAppFlowValidator
 
     /** @var array<string, string> */
     private array $errors = [];
+
+    public function __construct(private readonly WhatsAppOptoutService $optouts) {}
 
     /**
      * @param  array<string, mixed>  $flow
@@ -107,7 +113,34 @@ class WhatsAppFlowValidator
             $this->errors['flow'] = __('A flow starts with exactly one trigger.');
         }
 
+        $this->fitTrigger($nodes);
+
         return $nodes;
+    }
+
+    /**
+     * Steps that make no sense after this trigger. A keyword can be
+     * misread, so it never confirms or cancels an order; and a free text
+     * is only accepted by Meta as an answer.
+     *
+     * @phpstan-impure collects into $errors
+     *
+     * @param  array<string, array<string, mixed>>  $nodes
+     */
+    private function fitTrigger(array $nodes): void
+    {
+        $trigger = collect($nodes)->firstWhere('type', 'trigger');
+        $answers = ($trigger['data']['trigger'] ?? null) === WhatsAppAutomationTrigger::MESSAGE_RECEIVED->value;
+
+        foreach ($nodes as $id => $node) {
+            $kind = $node['type'] === 'action' ? ($node['data']['action'] ?? null) : $node['type'];
+
+            if ($answers && in_array($kind, ['delay', 'set_status', 'send_template'], true)) {
+                $this->errors["nodes.{$id}"] ??= __('Not possible when a message starts the flow. Remove this step.');
+            } elseif (! $answers && $kind === 'send_text') {
+                $this->errors["nodes.{$id}"] ??= __('Only possible when a message starts the flow. Send a template instead.');
+            }
+        }
     }
 
     /**
@@ -175,7 +208,75 @@ class WhatsAppFlowValidator
     {
         $trigger = is_string($data['trigger'] ?? null) ? WhatsAppAutomationTrigger::tryFrom($data['trigger']) : null;
 
+        if ($trigger === WhatsAppAutomationTrigger::MESSAGE_RECEIVED) {
+            return $this->keywords($data);
+        }
+
         return $trigger ? ['trigger' => $trigger->value] : __('Choose what starts this flow.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>|string
+     */
+    private function keywords(array $data): array|string
+    {
+        $keywords = [];
+
+        foreach (is_array($data['keywords'] ?? null) ? $data['keywords'] : [] as $keyword) {
+            $keyword = is_string($keyword) ? trim($keyword) : '';
+            $normalized = WhatsAppKeywordMatcher::normalize($keyword);
+
+            if ($normalized === '') {
+                continue;
+            }
+
+            if (mb_strlen($keyword) > 60) {
+                return __('A keyword can have at most 60 characters.');
+            }
+
+            if ($this->optouts->isStop($keyword)) {
+                return __('":word" already unsubscribes the customer. Choose another word.', ['word' => $keyword]);
+            }
+
+            $keywords[$normalized] ??= $keyword;
+        }
+
+        if ($keywords === [] || ! in_array($data['match'] ?? null, WhatsAppKeywordMatcher::MODES, true)) {
+            return __('Add at least one word.');
+        }
+
+        if (count($keywords) > self::MAX_KEYWORDS) {
+            return __('At most :max words.', ['max' => self::MAX_KEYWORDS]);
+        }
+
+        return ['trigger' => WhatsAppAutomationTrigger::MESSAGE_RECEIVED->value, 'match' => $data['match'], 'keywords' => array_values($keywords)];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>|string
+     */
+    private function reply(array $data): array|string
+    {
+        $text = is_string($data['text'] ?? null) ? trim($data['text']) : '';
+        $withoutOrder = is_string($data['text_without_order'] ?? null) ? trim($data['text_without_order']) : '';
+
+        if ($text === '') {
+            return __('Write the reply.');
+        }
+
+        if (max(mb_strlen($text), mb_strlen($withoutOrder)) > self::MAX_REPLY) {
+            return __('A reply can have at most :max characters.', ['max' => self::MAX_REPLY]);
+        }
+
+        $unknown = array_diff(WhatsAppReplyText::variables($text.$withoutOrder), WhatsAppReplyText::VARIABLES);
+
+        if ($unknown !== []) {
+            return __('Unknown variable: :name', ['name' => '{{'.reset($unknown).'}}']);
+        }
+
+        return ['action' => 'send_text', 'text' => $text, 'text_without_order' => $withoutOrder];
     }
 
     /**
@@ -214,6 +315,9 @@ class WhatsAppFlowValidator
                 $exists = $id !== false && WhatsAppTemplate::where('whatsapp_account_id', $account->id)->whereKey($id)->exists();
 
                 return $exists ? ['action' => 'send_template', 'template_id' => $id] : __('Choose a template.');
+
+            case 'send_text':
+                return $this->reply($data);
 
             case 'set_status':
                 return in_array($data['status'] ?? null, WhatsAppFlowWalker::SETTABLE_STATUSES, true)

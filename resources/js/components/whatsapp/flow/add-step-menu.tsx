@@ -4,6 +4,7 @@ import {
     GitBranch,
     Headset,
     MessageSquareText,
+    Reply,
     UserRoundCheck,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -25,6 +26,7 @@ export const stepIcons: Record<StepKind, LucideIcon> = {
     condition: GitBranch,
     delay: Clock,
     send_template: MessageSquareText,
+    send_text: Reply,
     set_status: FileCheck2,
     flag_agent: Headset,
     assign_agent: UserRoundCheck,
@@ -33,16 +35,25 @@ export const stepIcons: Record<StepKind, LucideIcon> = {
 const groups: { label: string; kinds: StepKind[] }[] = [
     {
         label: 'Then do',
-        kinds: ['send_template', 'flag_agent', 'assign_agent', 'set_status'],
+        kinds: [
+            'send_text',
+            'send_template',
+            'flag_agent',
+            'assign_agent',
+            'set_status',
+        ],
     },
     { label: 'Before going on', kinds: ['delay', 'condition'] },
 ];
 
 /** The steps a flow can continue with, behind any "+" on the canvas. */
 export function AddStepMenu({
+    allowed,
     onAdd,
     children,
 }: {
+    /** What this flow's trigger lets follow. */
+    allowed: StepKind[];
     onAdd: (kind: StepKind) => void;
     children: ReactNode;
 }) {
@@ -56,19 +67,21 @@ export function AddStepMenu({
                     <DropdownMenuGroup key={group.label}>
                         {i > 0 && <DropdownMenuSeparator />}
                         <DropdownMenuLabel>{t(group.label)}</DropdownMenuLabel>
-                        {group.kinds.map((kind) => {
-                            const Icon = stepIcons[kind];
+                        {group.kinds
+                            .filter((kind) => allowed.includes(kind))
+                            .map((kind) => {
+                                const Icon = stepIcons[kind];
 
-                            return (
-                                <DropdownMenuItem
-                                    key={kind}
-                                    onSelect={() => onAdd(kind)}
-                                >
-                                    <Icon className="size-4" />
-                                    {t(stepKindLabels[kind])}
-                                </DropdownMenuItem>
-                            );
-                        })}
+                                return (
+                                    <DropdownMenuItem
+                                        key={kind}
+                                        onSelect={() => onAdd(kind)}
+                                    >
+                                        <Icon className="size-4" />
+                                        {t(stepKindLabels[kind])}
+                                    </DropdownMenuItem>
+                                );
+                            })}
                     </DropdownMenuGroup>
                 ))}
             </DropdownMenuContent>

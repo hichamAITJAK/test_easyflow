@@ -172,7 +172,7 @@ class WhatsAppController extends Controller
             'account' => $this->accountPayload($account),
             'automation' => $automation ? $this->automationPayload($automation) : null,
             'templates' => $this->templatesFor($account),
-            'sample' => WhatsAppTemplateService::SAMPLE,
+            'sample' => [...WhatsAppTemplateService::SAMPLE, 'delivery_status' => 'en cours de livraison'],
             ...$this->flowOptions($account->business_id),
             'runs' => fn () => $automation ? $this->runsFor($automation) : [],
         ]);

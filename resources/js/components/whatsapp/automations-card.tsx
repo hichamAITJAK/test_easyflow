@@ -207,7 +207,8 @@ export function AutomationsCard({
                 onOpenChange={setQuickForm}
                 templates={templates}
                 stores={stores}
-                triggers={triggers}
+                // Words and a reply need the canvas.
+                triggers={triggers.filter((tr) => tr.category !== 'message')}
                 accountId={accountId}
             />
         </Card>
