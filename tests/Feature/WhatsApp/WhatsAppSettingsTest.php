@@ -372,3 +372,20 @@ test('the templates page names what uses each template', function () {
         ->component('whatsapp/templates')
         ->where("usedBy.{$template->id}", ['Auto-confirmation', 'Merci']));
 });
+
+test('the automations page lists the active ones first', function () {
+    $user = makeBusinessUser();
+    $account = waAccount($user->business_id);
+    $template = waTemplate($account);
+
+    foreach (['Off' => false, 'On' => true, 'Off too' => false, 'On too' => true] as $name => $active) {
+        WhatsAppAutomation::create([
+            'business_id' => $user->business_id, 'whatsapp_account_id' => $account->id, 'name' => $name, 'is_active' => $active,
+            'trigger' => WhatsAppAutomationTrigger::DELIVERED,
+            'flow' => WhatsAppAutomation::linearFlow(WhatsAppAutomationTrigger::DELIVERED, $template->id),
+        ]);
+    }
+
+    $this->actingAs($user)->get(route('whatsapp.automations.index'))->assertInertia(fn ($page) => $page
+        ->where('automations', fn ($rows) => collect($rows)->pluck('name')->all() === ['On', 'On too', 'Off', 'Off too']));
+});

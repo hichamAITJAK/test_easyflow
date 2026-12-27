@@ -293,7 +293,7 @@ class WhatsAppController extends Controller
      */
     private function automationsFor(WhatsAppAccount $account): Collection
     {
-        $automations = WhatsAppAutomation::where('whatsapp_account_id', $account->id)->orderBy('created_at')->orderBy('id')->get();
+        $automations = WhatsAppAutomation::where('whatsapp_account_id', $account->id)->orderByDesc('is_active')->orderBy('created_at')->orderBy('id')->get();
         $stats = $this->runStats($automations->modelKeys());
         /** @var Collection<int, array<string, mixed>> $rows */
         $rows = $automations->map(fn (WhatsAppAutomation $a): array => [
