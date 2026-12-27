@@ -1,5 +1,5 @@
 import { Head } from '@inertiajs/react';
-import { AutomationsCard } from '@/components/whatsapp/automations-card';
+import { AutomationsTable } from '@/components/whatsapp/automations-table';
 import { QuietHoursCard } from '@/components/whatsapp/quiet-hours-card';
 import { useTranslation } from '@/hooks/use-translation';
 import WhatsAppLayout from '@/layouts/whatsapp/layout';
@@ -39,14 +39,14 @@ export default function WhatsAppAutomations({
 
             {account && (
                 <>
-                    <AutomationsCard
+                    <AutomationsTable
                         automations={automations}
                         templates={templates}
                         stores={stores}
                         agents={agents}
                         sources={sources}
                         triggers={triggers}
-                        accountId={account.id}
+                        account={account}
                     />
                     <QuietHoursCard key={account.id} account={account} />
                 </>

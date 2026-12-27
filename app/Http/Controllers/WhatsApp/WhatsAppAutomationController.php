@@ -11,6 +11,7 @@ use App\Models\WhatsAppAutomation;
 use App\Services\Operations\WhatsApp\WhatsAppFlowValidator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 /**
@@ -85,6 +86,31 @@ class WhatsAppAutomationController extends Controller
             'flow' => $flow,
             'is_active' => $request->boolean('is_active'),
         ])->save();
+    }
+
+    /**
+     * One change for every automation ticked in the list.
+     */
+    public function bulk(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'max:200'],
+            'ids.*' => ['integer'],
+            'action' => ['required', Rule::in(['enable', 'disable', 'delete'])],
+        ]);
+
+        $automations = WhatsAppAutomation::where('business_id', $request->user()->business_id)->whereKey($data['ids']);
+        $count = $data['action'] === 'delete'
+            ? $automations->delete()
+            : $automations->update(['is_active' => $data['action'] === 'enable']);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => match ($data['action']) {
+            'enable' => __('Automations turned on: :count.', ['count' => $count]),
+            'disable' => __('Automations turned off: :count.', ['count' => $count]),
+            default => __('Automations deleted: :count.', ['count' => $count]),
+        }]);
+
+        return back();
     }
 
     public function toggle(Request $request, WhatsAppAutomation $automation): RedirectResponse

@@ -149,6 +149,20 @@ class WhatsAppController extends Controller
         ]);
     }
 
+    /**
+     * The ready-made automations, to pick one and adjust it.
+     */
+    public function automationTemplates(Request $request): Response|RedirectResponse
+    {
+        $account = $this->account($request);
+
+        return $account ? Inertia::render('whatsapp/automation-templates', [
+            'account' => $this->accountPayload($account),
+            'accounts' => $this->switcher($request),
+            'templates' => $this->templatesFor($account),
+        ]) : to_route('whatsapp.index');
+    }
+
     public function createAutomation(Request $request): Response|RedirectResponse
     {
         $account = $this->account($request);
@@ -261,11 +275,41 @@ class WhatsAppController extends Controller
      */
     private function automationsFor(WhatsAppAccount $account): Collection
     {
+        $automations = WhatsAppAutomation::where('whatsapp_account_id', $account->id)->orderBy('created_at')->orderBy('id')->get();
+        $stats = $this->runStats($automations->modelKeys());
         /** @var Collection<int, array<string, mixed>> $rows */
-        $rows = WhatsAppAutomation::where('whatsapp_account_id', $account->id)->orderBy('created_at')->get()
-            ->map(fn (WhatsAppAutomation $a): array => $this->automationPayload($a));
+        $rows = $automations->map(fn (WhatsAppAutomation $a): array => [
+            ...$this->automationPayload($a),
+            'stats' => $stats[$a->id] ?? ['runs' => 0, 'finished' => 0, 'failed' => 0],
+        ]);
 
         return $rows;
+    }
+
+    /**
+     * The last 30 days of each automation. A run whose message Meta refused
+     * finishes all the same, so failures are read from the steps too.
+     *
+     * @param  array<int, int>  $automationIds
+     * @return array<int, array{runs: int, finished: int, failed: int}>
+     */
+    private function runStats(array $automationIds): array
+    {
+        // MySQL prints its JSON with a space after the colon, SQLite without.
+        $failed = "(status = 'failed' or steps like '%\"result\": \"failed\"%' or steps like '%\"result\":\"failed\"%')";
+
+        return WhatsAppAutomationRun::whereIn('automation_id', $automationIds)
+            ->where('created_at', '>', now()->subDays(30))
+            ->groupBy('automation_id')
+            ->toBase()
+            ->selectRaw("automation_id, count(*) as runs, sum(case when status in ('done', 'failed') then 1 else 0 end) as finished, sum(case when status in ('done', 'failed') and {$failed} then 1 else 0 end) as failed")
+            ->get()
+            ->mapWithKeys(fn (object $row): array => [(int) $row->automation_id => [
+                'runs' => (int) $row->runs,
+                'finished' => (int) $row->finished,
+                'failed' => (int) $row->failed,
+            ]])
+            ->all();
     }
 
     /**

@@ -195,6 +195,7 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
             Route::get('/numbers/{account}', [WhatsAppController::class, 'show'])->name('numbers.show');
             Route::get('/templates', [WhatsAppController::class, 'templates'])->name('templates.index');
             Route::get('/automations', [WhatsAppController::class, 'automations'])->name('automations.index');
+            Route::get('/automations/templates', [WhatsAppController::class, 'automationTemplates'])->name('automations.gallery');
             Route::get('/automations/new', [WhatsAppController::class, 'createAutomation'])->name('automations.create');
             Route::get('/automations/{automation}/edit', [WhatsAppController::class, 'editAutomation'])->name('automations.edit');
             Route::get('/campaigns', [WhatsAppCampaignController::class, 'index'])->name('campaigns.index');
@@ -231,6 +232,7 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
             Route::delete('/campaigns/{campaign}', [WhatsAppCampaignController::class, 'destroy'])->name('campaigns.destroy');
 
             Route::post('/automations', [WhatsAppAutomationController::class, 'store'])->name('automations.store');
+            Route::post('/automations/bulk', [WhatsAppAutomationController::class, 'bulk'])->name('automations.bulk');
             Route::post('/automations/flow', [WhatsAppAutomationController::class, 'storeFlow'])->name('automations.flow.store');
             Route::put('/automations/{automation}/flow', [WhatsAppAutomationController::class, 'updateFlow'])->name('automations.flow.update');
             Route::post('/automations/{automation}/toggle', [WhatsAppAutomationController::class, 'toggle'])->name('automations.toggle');

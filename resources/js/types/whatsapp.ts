@@ -179,6 +179,8 @@ export type WhatsAppAutomation = {
     is_active: boolean;
     sent_count: number;
     created_at: string | null;
+    /** The last 30 days, in the list only. */
+    stats?: { runs: number; finished: number; failed: number };
 };
 
 /** One traversal of a flow, for an order or a customer's message. */

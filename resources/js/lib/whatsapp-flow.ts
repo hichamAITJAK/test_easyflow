@@ -641,6 +641,90 @@ export function flowSentence(
     );
 }
 
+export type FlowPoint = { node: WhatsAppFlowNode; col: number; row: number };
+
+/** Left to right, for the small drawings: a column per step, a row per branch. */
+export function drawFlow(flow: WhatsAppFlow): {
+    points: FlowPoint[];
+    links: { from: FlowPoint; to: FlowPoint }[];
+    cols: number;
+    rows: number;
+} {
+    const byId = new Map(flow.nodes.map((n) => [n.id, n]));
+    const points: FlowPoint[] = [];
+    const links: { from: FlowPoint; to: FlowPoint }[] = [];
+    let rows = 0;
+
+    const place = (node: WhatsAppFlowNode, col: number): FlowPoint => {
+        const point: FlowPoint = { node, col, row: 0 };
+        points.push(point);
+
+        const children = branchesOf(node)
+            .map((branch) => byId.get(nextId(flow, node.id, branch) ?? ''))
+            .filter((child) => child !== undefined)
+            .map((child) => place(child, col + 1));
+
+        point.row = children.length
+            ? (children[0].row + children[children.length - 1].row) / 2
+            : rows++;
+        children.forEach((to) => links.push({ from: point, to }));
+
+        return point;
+    };
+
+    const trigger = flow.nodes.find((n) => n.type === 'trigger');
+
+    if (trigger) {
+        place(trigger, 0);
+    }
+
+    return {
+        points,
+        links,
+        cols: Math.max(1, ...points.map((p) => p.col + 1)),
+        rows: Math.max(1, rows),
+    };
+}
+
+export type FlowCategory = WhatsAppTriggerOption['category'];
+
+export const categoryLabels: Record<FlowCategory, string> = {
+    order: 'Order',
+    shipping: 'Shipping',
+    message: 'Message',
+};
+
+/** Mirrors App\Enums\WhatsAppAutomationTrigger::category. */
+export function flowCategory(flow: WhatsAppFlow): FlowCategory {
+    const trigger = flow.nodes.find((n) => n.type === 'trigger');
+
+    switch (trigger?.type === 'trigger' && trigger.data.trigger) {
+        case 'message_received':
+            return 'message';
+        case 'shipment_created':
+        case 'out_for_delivery':
+        case 'delivered':
+        case 'returned':
+            return 'shipping';
+        default:
+            return 'order';
+    }
+}
+
+/** What stands between a ready-made flow and its first message. */
+export function recipeState(
+    flow: WhatsAppFlow,
+    templates: WhatsAppTemplate[],
+): 'ready' | 'unapproved' | 'incomplete' {
+    if (flow.nodes.some((node) => stepProblem(node, flow))) {
+        return 'incomplete';
+    }
+
+    return flow.nodes.some((node) => unapprovedTemplate(node, templates))
+        ? 'unapproved'
+        : 'ready';
+}
+
 export type Recipe = {
     key: string;
     name: string;
@@ -798,6 +882,80 @@ export const recipes: Recipe[] = [
                 when({ field: 'call_attempts', op: 'gte', value: 3 }),
                 send(templates, 'order_confirmation'),
             ]),
+    },
+    {
+        key: 'evening',
+        name: 'Write in the evening after a missed call',
+        description:
+            'Some customers only answer after work: send the confirmation at 19:00 if they have not replied.',
+        build: (templates) =>
+            chain('no_answer', [
+                {
+                    id: newId(),
+                    type: 'delay',
+                    data: { mode: 'at_time', time: '19:00' },
+                },
+                noReply(),
+                send(templates, 'order_confirmation'),
+            ]),
+    },
+    {
+        key: 'big-order',
+        name: 'Call big orders first',
+        description:
+            'Orders of 1000 DH or more go to the top of the queue. Change the amount to suit you.',
+        build: () =>
+            chain('order_created', [
+                when({ field: 'total_amount', op: 'gte', value: 1000 }),
+                newStep('flag_agent'),
+            ]),
+    },
+    {
+        key: 'blacklisted',
+        name: 'Check blacklisted customers',
+        description:
+            'An order from a blacklisted customer goes to an agent before anything else.',
+        build: () =>
+            chain('order_created', [
+                when({ field: 'is_blacklisted', op: 'is', value: 'yes' }),
+                newStep('flag_agent'),
+            ]),
+    },
+    {
+        key: 'change-request',
+        name: 'Hand change requests to an agent',
+        description:
+            'A customer who wants to change the address or the size gets a reply, and an agent calls.',
+        build: () =>
+            chain(
+                wrote([
+                    'changer',
+                    'modifier',
+                    'bghit nbdel',
+                    'nbdel',
+                    'بغيت نبدل',
+                    'تغيير',
+                ]),
+                [
+                    when({
+                        field: 'confirmation_status',
+                        op: 'in',
+                        value: [
+                            'new',
+                            'assigned',
+                            'callback',
+                            'voicemail',
+                            'no_answer',
+                            'busy',
+                            'whatsapp_sent',
+                        ],
+                    }),
+                    newStep('flag_agent'),
+                    reply(
+                        'Bien reçu {{customer_name}}. Un conseiller vous appellera pour modifier votre commande.',
+                    ),
+                ],
+            ),
     },
     {
         key: 'out-for-delivery',

@@ -17,8 +17,11 @@ import { useTranslation } from '@/hooks/use-translation';
 
 export function DataTableViewOptions<TData>({
     table,
+    labels = {},
 }: {
     table: Table<TData>;
+    /** What to call a column when its id is not enough. */
+    labels?: Record<string, string>;
 }) {
     const { t } = useTranslation();
     const columns = table
@@ -60,7 +63,7 @@ export function DataTableViewOptions<TData>({
                         }
                         onSelect={(event) => event.preventDefault()}
                     >
-                        {column.id}
+                        {labels[column.id] ?? column.id}
                     </DropdownMenuCheckboxItem>
                 ))}
             </DropdownMenuContent>

@@ -215,3 +215,43 @@ test('the canvas saves keywords and refuses what they may not do', function () {
 
     expect(WhatsAppAutomation::withoutGlobalScopes()->count())->toBe(1);
 });
+
+test('the list counts the last 30 days of each automation, failures included', function () {
+    $user = makeBusinessUser();
+    $account = waAccount($user->business_id);
+    $automation = kwAutomation($account, kwFlow(['prix'], [kwReply('x')]));
+    $run = function (string $status, string $result, int $daysAgo = 1) use ($automation): void {
+        WhatsAppAutomationRun::withoutGlobalScopes()->forceCreate([
+            'business_id' => $automation->business_id, 'automation_id' => $automation->id, 'status' => $status,
+            'steps' => [['at' => '', 'node' => 's0', 'type' => 'send_text', 'result' => $result, 'detail' => null]],
+            'created_at' => now()->subDays($daysAgo),
+        ]);
+    };
+    $run('done', 'sent');
+    $run('done', 'failed');
+    $run('failed', 'failed');
+    $run('waiting', 'waiting');
+    $run('done', 'sent', 40);
+
+    $this->actingAs($user)->get(route('whatsapp.automations.index'))->assertInertia(fn ($page) => $page
+        ->where('automations.0.stats', ['runs' => 4, 'finished' => 3, 'failed' => 2]));
+    $this->actingAs($user)->get(route('whatsapp.automations.gallery'))->assertInertia(fn ($page) => $page
+        ->component('whatsapp/automation-templates')->has('templates'));
+});
+
+test('a bulk change stays inside the business', function () {
+    $user = makeBusinessUser();
+    $account = waAccount($user->business_id);
+    $mine = kwAutomation($account, kwFlow(['a'], [kwReply('x')]));
+    $also = kwAutomation($account, kwFlow(['b'], [kwReply('x')]));
+    $foreign = kwAutomation(waAccount(makeBusinessUser()->business_id, ['phone_number_id' => '999']), kwFlow(['c'], [kwReply('x')]));
+    $bulk = fn (string $action, array $ids) => $this->actingAs($user)->post(route('whatsapp.automations.bulk'), ['action' => $action, 'ids' => $ids]);
+
+    $bulk('disable', [$mine->id, $foreign->id])->assertRedirect();
+    expect($mine->fresh()->is_active)->toBeFalse()->and($also->fresh()->is_active)->toBeTrue()->and($foreign->fresh()->is_active)->toBeTrue();
+
+    $bulk('delete', [$mine->id, $also->id, $foreign->id])->assertRedirect();
+    expect(WhatsAppAutomation::withoutGlobalScopes()->pluck('id')->all())->toBe([$foreign->id]);
+
+    $bulk('explode', [$foreign->id])->assertSessionHasErrors('action');
+});

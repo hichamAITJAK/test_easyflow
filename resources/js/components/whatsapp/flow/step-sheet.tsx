@@ -30,7 +30,11 @@ import { TemplatePreview } from '@/components/whatsapp/template-preview';
 import { TemplateStatusBadge } from '@/components/whatsapp/template-status-badge';
 import { useTranslation } from '@/hooks/use-translation';
 import { confirmationStatusLabels } from '@/lib/order-status';
-import { settableStatuses, stepTitle } from '@/lib/whatsapp-flow';
+import {
+    categoryLabels,
+    settableStatuses,
+    stepTitle,
+} from '@/lib/whatsapp-flow';
 import type { FlowContext } from '@/lib/whatsapp-flow';
 import type { WhatsAppFlowNode, WhatsAppTriggerOption } from '@/types';
 
@@ -48,12 +52,6 @@ const help: Record<string, string> = {
         'The order goes to the top of the confirmation queue, marked for a call.',
     assign_agent: 'This agent becomes responsible for the order.',
 };
-
-const categoryLabels = {
-    order: 'Order',
-    shipping: 'Shipping',
-    message: 'Message',
-} as const;
 
 type Props = {
     step: WhatsAppFlowNode | null;
