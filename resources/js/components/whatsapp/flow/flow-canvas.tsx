@@ -319,6 +319,8 @@ export function FlowCanvas({
             value={{ ...actions, allowed: stepKinds(flow) }}
         >
             <ReactFlow
+                // Left alone, the canvas follows the computer's theme, not the app's.
+                className="[color-scheme:inherit]! [--xy-background-color:transparent]"
                 nodes={nodes}
                 edges={edges}
                 nodeTypes={nodeTypes}
