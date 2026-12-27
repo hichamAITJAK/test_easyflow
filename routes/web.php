@@ -206,6 +206,7 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
             Route::post('/accounts', [WhatsAppAccountController::class, 'store'])->name('accounts.store');
             Route::patch('/accounts/{account}', [WhatsAppAccountController::class, 'update'])->name('accounts.update');
             Route::post('/accounts/{account}/refresh', [WhatsAppAccountController::class, 'refresh'])->name('accounts.refresh');
+            Route::post('/accounts/{account}/token', [WhatsAppAccountController::class, 'replaceToken'])->name('accounts.token');
             Route::post('/accounts/{account}/default', [WhatsAppAccountController::class, 'makeDefault'])->name('accounts.default');
             Route::put('/accounts/{account}/stores', [WhatsAppAccountController::class, 'assignStores'])->name('accounts.stores');
             Route::put('/accounts/{account}/quiet-hours', [WhatsAppAccountController::class, 'quietHours'])->name('accounts.quiet-hours');

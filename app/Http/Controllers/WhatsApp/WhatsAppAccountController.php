@@ -42,7 +42,8 @@ class WhatsAppAccountController extends Controller
                 : $this->accounts->link($business, $data['code'], $data['waba_id'], $data['phone_number_id']);
         } catch (RequestException $e) {
             $detail = $e->response->json('error.message') ?? $e->response->json('error.error_user_msg');
-            Log::warning('WhatsApp link failed for business #'.$business->id.': '.($detail ?? $e->response->status()));
+            // Not Meta's message: it can quote the token back.
+            Log::warning('WhatsApp link failed for business #'.$business->id.': HTTP '.$e->response->status().', code '.$e->response->json('error.code'));
 
             throw ValidationException::withMessages(['link' => __('Meta refused the link: :detail', ['detail' => $detail ?? __('unknown error')])]);
         } catch (Throwable $e) {
@@ -57,6 +58,31 @@ class WhatsAppAccountController extends Controller
         ]);
 
         return to_route('whatsapp.numbers.show', $account);
+    }
+
+    public function replaceToken(Request $request, WhatsAppAccount $account): RedirectResponse
+    {
+        abort_unless($account->business_id === $request->user()->business_id, 403);
+
+        $data = $request->validate(['access_token' => ['required', 'string', 'max:2000']]);
+
+        try {
+            $this->accounts->replaceToken($account, $data['access_token']);
+        } catch (RequestException $e) {
+            Log::warning("WhatsApp token replacement refused for number #{$account->id}: HTTP {$e->response->status()}, code ".$e->response->json('error.code'));
+
+            throw ValidationException::withMessages(['access_token' => $e->response->serverError()
+                ? __('Meta could not be reached. Try again in a moment.')
+                : __('Meta refused this token for this number. Check that it has both permissions and access to your WhatsApp account.')]);
+        } catch (Throwable $e) {
+            Log::error("WhatsApp token replacement failed for number #{$account->id}: ".get_class($e));
+
+            throw ValidationException::withMessages(['access_token' => __('Meta could not be reached. Try again in a moment.')]);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Token replaced. The number is active.')]);
+
+        return back();
     }
 
     /**

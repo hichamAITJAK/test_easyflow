@@ -62,7 +62,7 @@ const recipientStatus: Record<
 
 const pauseReasons: Record<string, string> = {
     user: 'Nothing is sent until you resume it.',
-    number: 'The number is disconnected. Link it again, then resume.',
+    number: 'The number is disconnected. Replace its token, then resume.',
     template:
         'Meta no longer approves the template. Resume once it is approved again.',
     errors: 'Meta refused several messages in a row. Check the number and your payment method at Meta, then resume: those people will be tried again.',

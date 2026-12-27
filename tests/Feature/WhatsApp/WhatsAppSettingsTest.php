@@ -200,3 +200,40 @@ test('a second number is not default, stores move between numbers, and the defau
     expect($first->fresh()->is_default)->toBeTrue()
         ->and(DB::table('store_whatsapp_account')->count())->toBe(0);
 });
+
+test('linking the default number again keeps it the default', function () {
+    Http::fake(['graph.facebook.com/*' => Http::response(['display_phone_number' => '+212 600-000000'])]);
+    $user = makeBusinessUser();
+    $default = waAccount($user->business_id, ['is_default' => true, 'status' => 'token_invalid']);
+    waAccount($user->business_id, ['phone_number_id' => '333', 'is_default' => false]);
+
+    $this->actingAs($user)->post(route('whatsapp.accounts.store'), ['access_token' => 'new', 'waba_id' => '111', 'phone_number_id' => '222'])->assertSessionHasNoErrors();
+
+    expect($default->refresh()->only(['is_default', 'status', 'access_token']))->toBe(['is_default' => true, 'status' => 'active', 'access_token' => 'new'])
+        ->and(WhatsAppAccount::where('is_default', true)->count())->toBe(1);
+});
+
+test('replacing a token revives the number and leaves its setup alone', function () {
+    Http::fake(['graph.facebook.com/*' => Http::response(['quality_rating' => 'GREEN'])]);
+    $user = makeBusinessUser();
+    $account = waAccount($user->business_id, ['is_default' => true, 'status' => 'token_invalid']);
+    waTemplate($account);
+
+    $this->actingAs($user)->post(route('whatsapp.accounts.token', $account), ['access_token' => 'new'])->assertSessionHasNoErrors();
+
+    expect($account->refresh()->only(['status', 'access_token', 'is_default']))->toBe(['status' => 'active', 'access_token' => 'new', 'is_default' => true])
+        ->and($account->templates()->count())->toBe(1);
+    Http::assertSent(fn ($r) => str_ends_with($r->url(), '/111/subscribed_apps') && $r->hasHeader('Authorization', 'Bearer new'));
+});
+
+test('a token Meta refuses is not kept, and another business cannot replace one', function () {
+    Http::fake(['graph.facebook.com/*' => Http::response(['error' => ['code' => 190, 'message' => 'Malformed access token bad']], 401)]);
+    $user = makeBusinessUser();
+    $account = waAccount($user->business_id);
+
+    $this->actingAs($user)->post(route('whatsapp.accounts.token', $account), ['access_token' => 'bad'])->assertSessionHasErrors('access_token');
+    expect($account->refresh()->only(['access_token', 'status']))->toBe(['access_token' => 'token', 'status' => 'active']);
+
+    $status = $this->actingAs(makeBusinessUser())->post(route('whatsapp.accounts.token', $account), ['access_token' => 'x'])->status();
+    expect($status)->toBeIn([403, 404]);
+});

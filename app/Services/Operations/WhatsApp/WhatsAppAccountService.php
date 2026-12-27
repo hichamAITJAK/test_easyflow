@@ -70,7 +70,12 @@ class WhatsAppAccountService
                     'status' => 'active',
                     'quality_rating' => $info['quality_rating'] ?? null,
                     'messaging_tier' => $info['messaging_limit_tier'] ?? null,
-                    'is_default' => ! WhatsAppAccount::withoutGlobalScopes()->where('business_id', $business->id)->where('is_default', true)->exists(),
+                    // Linking the default number again keeps it the default.
+                    'is_default' => ! WhatsAppAccount::withoutGlobalScopes()
+                        ->where('business_id', $business->id)
+                        ->where('phone_number_id', '!=', $phoneNumberId)
+                        ->where('is_default', true)
+                        ->exists(),
                     'last_synced_at' => now(),
                 ],
             );
@@ -79,6 +84,24 @@ class WhatsAppAccountService
 
             return $account;
         });
+    }
+
+    /**
+     * Swap an expired or revoked token. Both calls must pass with the new
+     * one before it is kept, so a wrong paste never breaks a working
+     * number; subscribing again covers a token from another app user.
+     *
+     * @throws RequestException|ConnectionException
+     */
+    public function replaceToken(WhatsAppAccount $account, string $token): WhatsAppAccount
+    {
+        $client = WhatsAppCloudClient::forToken($token);
+        $client->phoneNumber($account->phone_number_id);
+        $client->subscribeApp($account->waba_id);
+
+        $account->update(['access_token' => $token, 'status' => 'active']);
+
+        return $this->refresh($account);
     }
 
     /**

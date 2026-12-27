@@ -34,6 +34,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { MultiCombobox } from '@/components/ui/multi-combobox';
 import { Spinner } from '@/components/ui/spinner';
+import { ReplaceTokenDialog } from '@/components/whatsapp/replace-token-dialog';
 import { useTranslation } from '@/hooks/use-translation';
 import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -436,7 +437,8 @@ export function NumberCard({
                             {account.display_phone_number}
                         </CardDescription>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <ReplaceTokenDialog account={account} />
                         {!account.is_default && (
                             <Button
                                 type="button"
@@ -489,7 +491,7 @@ export function NumberCard({
                         <dd className="mt-1">
                             {tokenInvalid ? (
                                 <Badge variant="destructive">
-                                    {t('Token expired, link again')}
+                                    {t('Token expired, replace it')}
                                 </Badge>
                             ) : (
                                 <Badge
