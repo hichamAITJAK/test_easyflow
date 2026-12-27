@@ -13,14 +13,38 @@ export const templateStatusLabels: Record<WhatsAppTemplateStatus, string> = {
 };
 
 const templateStatusColors: Record<WhatsAppTemplateStatus, string> = {
-    draft: 'border-transparent bg-muted text-muted-foreground',
-    pending: 'border-transparent bg-[#EFA22C]/12 text-[#A87110]',
-    approved:
-        'border-transparent bg-emerald-500/12 text-emerald-700 dark:text-emerald-400',
-    rejected: 'border-transparent bg-destructive/10 text-destructive',
-    paused: 'border-transparent bg-[#EFA22C]/12 text-[#A87110]',
-    disabled: 'border-transparent bg-destructive/10 text-destructive',
+    draft: 'bg-muted text-muted-foreground',
+    pending: 'bg-warning/20 text-warning-text',
+    approved: 'bg-success/12 text-success-text',
+    rejected: 'bg-destructive/10 text-destructive',
+    paused: 'bg-info/10 text-info-text',
+    disabled: 'bg-destructive/10 text-destructive',
 };
+
+const templateStatusDots: Record<WhatsAppTemplateStatus, string> = {
+    draft: 'bg-muted-foreground/60',
+    pending: 'bg-warning',
+    approved: 'bg-success',
+    rejected: 'bg-destructive',
+    paused: 'bg-info',
+    disabled: 'bg-destructive',
+};
+
+export function TemplateStatusDot({
+    status,
+}: {
+    status: WhatsAppTemplateStatus;
+}) {
+    return (
+        <span
+            aria-hidden
+            className={cn(
+                'size-1.5 shrink-0 rounded-full',
+                templateStatusDots[status],
+            )}
+        />
+    );
+}
 
 export function TemplateStatusBadge({
     status,
@@ -35,11 +59,12 @@ export function TemplateStatusBadge({
         <Badge
             variant="outline"
             className={cn(
-                'font-semibold',
+                'gap-1.5 border-transparent font-semibold',
                 templateStatusColors[status],
                 className,
             )}
         >
+            <TemplateStatusDot status={status} />
             {t(templateStatusLabels[status])}
         </Badge>
     );

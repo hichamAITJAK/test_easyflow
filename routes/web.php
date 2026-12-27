@@ -222,6 +222,9 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
             Route::patch('/templates/{template}', [WhatsAppTemplateController::class, 'update'])->name('templates.update');
             Route::post('/templates/{template}/submit', [WhatsAppTemplateController::class, 'submit'])->name('templates.submit');
             Route::post('/templates/{template}/sync', [WhatsAppTemplateController::class, 'sync'])->name('templates.sync');
+            Route::post('/templates/{template}/duplicate', [WhatsAppTemplateController::class, 'duplicate'])->name('templates.duplicate');
+            Route::post('/templates/{template}/pause', [WhatsAppTemplateController::class, 'pause'])->name('templates.pause');
+            Route::post('/templates/{template}/resume', [WhatsAppTemplateController::class, 'resume'])->name('templates.resume');
             Route::delete('/templates/{template}', [WhatsAppTemplateController::class, 'destroy'])->name('templates.destroy');
 
             // POST throughout: a campaign can carry a file, and the count is

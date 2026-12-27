@@ -32,10 +32,11 @@ use Illuminate\Support\Carbon;
  * @property string|null $rejection_reason
  * @property Carbon|null $submitted_at
  * @property Carbon|null $reviewed_at
+ * @property Carbon|null $paused_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['business_id', 'whatsapp_account_id', 'name', 'language', 'category', 'header_type', 'header_text', 'body', 'footer', 'buttons', 'meta_template_id', 'status', 'rejection_reason', 'submitted_at', 'reviewed_at'])]
+#[Fillable(['business_id', 'whatsapp_account_id', 'name', 'language', 'category', 'header_type', 'header_text', 'body', 'footer', 'buttons', 'meta_template_id', 'status', 'rejection_reason', 'submitted_at', 'reviewed_at', 'paused_at'])]
 #[ScopedBy([BusinessScope::class])]
 class WhatsAppTemplate extends Model
 {
@@ -59,6 +60,7 @@ class WhatsAppTemplate extends Model
             'buttons' => 'array',
             'submitted_at' => 'datetime',
             'reviewed_at' => 'datetime',
+            'paused_at' => 'datetime',
         ];
     }
 
@@ -77,6 +79,22 @@ class WhatsAppTemplate extends Model
     public function isApproved(): bool
     {
         return $this->status === WhatsAppTemplateStatus::APPROVED;
+    }
+
+    /**
+     * What Meta's verdict changes here. An approval does not lift a pause
+     * the business set; any other verdict replaces it.
+     *
+     * @return array{status: WhatsAppTemplateStatus, paused_at: Carbon|null}
+     */
+    public function verdict(WhatsAppTemplateStatus $status): array
+    {
+        $paused = $this->paused_at !== null && $status === WhatsAppTemplateStatus::APPROVED;
+
+        return [
+            'status' => $paused ? WhatsAppTemplateStatus::PAUSED : $status,
+            'paused_at' => $paused ? $this->paused_at : null,
+        ];
     }
 
     /**

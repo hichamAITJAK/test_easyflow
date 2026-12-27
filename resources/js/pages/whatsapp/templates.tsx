@@ -1,5 +1,5 @@
 import { Head } from '@inertiajs/react';
-import { TemplatesCard } from '@/components/whatsapp/templates-card';
+import { TemplatesGallery } from '@/components/whatsapp/templates-gallery';
 import { useTranslation } from '@/hooks/use-translation';
 import WhatsAppLayout from '@/layouts/whatsapp/layout';
 import type {
@@ -12,14 +12,14 @@ export default function WhatsAppTemplates({
     account,
     accounts,
     templates,
-    usedTemplateIds,
+    usedBy,
     variables,
     sample,
 }: {
     account: WhatsAppAccount | null;
     accounts: WhatsAppAccountSummary[];
     templates: WhatsAppTemplate[];
-    usedTemplateIds: number[];
+    usedBy: Record<string, string[]>;
     variables: string[];
     sample: Record<string, string>;
 }) {
@@ -28,14 +28,13 @@ export default function WhatsAppTemplates({
     return (
         <WhatsAppLayout account={account} accounts={accounts}>
             <Head title={t('WhatsApp templates')} />
-            <h1 className="sr-only">{t('WhatsApp templates')}</h1>
 
             {account && (
-                <TemplatesCard
+                <TemplatesGallery
                     templates={templates}
                     variables={variables}
                     sample={sample}
-                    usedTemplateIds={usedTemplateIds}
+                    usedBy={usedBy}
                     accountId={account.id}
                 />
             )}

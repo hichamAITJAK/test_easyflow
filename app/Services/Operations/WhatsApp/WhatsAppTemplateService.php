@@ -267,7 +267,7 @@ class WhatsAppTemplateService
 
         $template->forceFill([
             'meta_template_id' => $template->meta_template_id ?? ($remote['id'] ?? null),
-            'status' => $status,
+            ...$template->verdict($status),
             'rejection_reason' => $status === WhatsAppTemplateStatus::REJECTED
                 ? mb_substr((string) ($remote['rejected_reason'] ?? 'Rejected by Meta'), 0, 1000)
                 : null,
@@ -383,6 +383,32 @@ class WhatsAppTemplateService
     }
 
     /**
+     * A draft with the same content, under the first free name.
+     */
+    public function duplicate(WhatsAppTemplate $template): WhatsAppTemplate
+    {
+        $taken = WhatsAppTemplate::withoutGlobalScopes()
+            ->where('whatsapp_account_id', $template->whatsapp_account_id)
+            ->where('language', $template->language)
+            ->pluck('name')
+            ->map(fn (string $name): string => self::metaName($name))
+            ->flip();
+
+        $base = mb_substr(self::metaName($template->name), 0, 110).'_copy';
+        $name = $base;
+
+        for ($n = 2; $taken->has($name); $n++) {
+            $name = $base.'_'.$n;
+        }
+
+        return WhatsAppTemplate::create([
+            ...$template->only(['business_id', 'whatsapp_account_id', 'language', 'category', 'header_type', 'header_text', 'body', 'footer', 'buttons']),
+            'name' => $name,
+            'status' => WhatsAppTemplateStatus::DRAFT,
+        ]);
+    }
+
+    /**
      * Submit (or resubmit after an edit) to Meta. Status becomes PENDING
      * until the template-status webhook says otherwise.
      *
@@ -422,6 +448,7 @@ class WhatsAppTemplateService
         }
 
         $template->rejection_reason = null;
+        $template->paused_at = null;
         $template->submitted_at = Carbon::now();
         $template->save();
 

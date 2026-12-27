@@ -849,6 +849,11 @@ Templates belong to one WABA, so they are scoped to a linked number set.
 Every linked number starts with fifteen ready-made drafts, one for each
 message the ready-made automations send; one action submits all drafts.
 
+The page shows each template as the message a customer gets, with status,
+category, language and usage filters. A template can be duplicated as a
+draft, and an approved one paused and resumed without losing Meta's
+approval; a pause set by Meta can only be lifted by Meta.
+
 ### 13.5 Auto-confirmation flow (UC-W3)
 
 1. Order created (store webhook or manual) → if the tenant has an active

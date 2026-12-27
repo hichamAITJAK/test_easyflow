@@ -1,0 +1,1 @@
+import{a as e,i as t}from"./utils-Bz38dxTL.js";import{t as n}from"./messages-board-B1zXOV6V.js";import{Gn as r,kn as i}from"./app-acsIcf51.js";var a=e(),o=t();function s(e){let t=(0,a.c)(2),r;return t[0]===e?r=t[1]:(r=(0,o.jsx)(n,{...e}),t[0]=e,t[1]=r),r}s.layout={breadcrumbs:[{title:`Dashboard`,href:r()},{title:`Messages`,href:i()}]};export{s as default};

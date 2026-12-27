@@ -29,6 +29,8 @@ export type WhatsAppTemplate = {
     rejection_reason: string | null;
     submitted_at: string | null;
     reviewed_at: string | null;
+    /** Set when paused here; a pause by Meta leaves it empty. */
+    paused_at: string | null;
     created_at: string | null;
     updated_at: string | null;
 };

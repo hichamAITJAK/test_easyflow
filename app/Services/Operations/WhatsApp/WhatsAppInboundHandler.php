@@ -330,7 +330,7 @@ class WhatsAppInboundHandler
 
         $template->forceFill([
             'meta_template_id' => $template->meta_template_id ?? ($metaId !== '' ? $metaId : null),
-            'status' => $status,
+            ...$template->verdict($status),
             'rejection_reason' => $status === WhatsAppTemplateStatus::REJECTED
                 ? mb_substr((string) ($value['reason'] ?? $value['other_info']['description'] ?? 'Rejected by Meta'), 0, 1000)
                 : null,

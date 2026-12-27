@@ -67,6 +67,7 @@ class WhatsAppTemplateController extends Controller
         if ($template->isDirty(['body', 'header_type', 'header_text', 'footer', 'buttons', 'category']) && $template->status !== WhatsAppTemplateStatus::DRAFT) {
             $template->status = WhatsAppTemplateStatus::DRAFT;
             $template->rejection_reason = null;
+            $template->paused_at = null;
         }
 
         $template->save();
@@ -115,6 +116,47 @@ class WhatsAppTemplateController extends Controller
             ->each(fn (int $id) => SubmitWhatsAppTemplateJob::dispatch($id));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __(':count templates are on their way to Meta. Refresh in a minute.', ['count' => $drafts->count()])]);
+
+        return back();
+    }
+
+    public function duplicate(Request $request, WhatsAppTemplate $template): RedirectResponse
+    {
+        abort_unless($template->business_id === $request->user()->business_id, 403);
+
+        $copy = $this->templates->duplicate($template);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Copied as a draft: :name.', ['name' => $copy->name])]);
+
+        return back();
+    }
+
+    /**
+     * Stop sending an approved template without losing Meta's approval.
+     */
+    public function pause(Request $request, WhatsAppTemplate $template): RedirectResponse
+    {
+        abort_unless($template->business_id === $request->user()->business_id, 403);
+        abort_unless($template->isApproved(), 422);
+
+        $template->update(['status' => WhatsAppTemplateStatus::PAUSED, 'paused_at' => now()]);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Template paused. Nothing sends it until you resume it.')]);
+
+        return back();
+    }
+
+    /**
+     * Only a pause set here: Meta lifts its own.
+     */
+    public function resume(Request $request, WhatsAppTemplate $template): RedirectResponse
+    {
+        abort_unless($template->business_id === $request->user()->business_id, 403);
+        abort_unless($template->status === WhatsAppTemplateStatus::PAUSED && $template->paused_at !== null, 422);
+
+        $template->update(['status' => WhatsAppTemplateStatus::APPROVED, 'paused_at' => null]);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Template active again.')]);
 
         return back();
     }

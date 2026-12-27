@@ -298,3 +298,77 @@ test('an import never touches another business and survives a refused token', fu
 
     expect(WhatsAppTemplate::withoutGlobalScopes()->where('whatsapp_account_id', $account->id)->count())->toBe(0);
 });
+
+test('an approved template is paused and resumed without losing the approval', function () {
+    Http::fake(['graph.facebook.com/*' => Http::response(['id' => 'tpl-1', 'status' => 'APPROVED'])]);
+
+    $user = makeBusinessUser();
+    $template = waTemplate(waAccount($user->business_id));
+
+    $this->actingAs($user)->post(route('whatsapp.templates.pause', $template))->assertRedirect();
+    expect($template->fresh()->status)->toBe(WhatsAppTemplateStatus::PAUSED)
+        ->and($template->fresh()->isApproved())->toBeFalse();
+
+    // Meta still says approved: the pause stands.
+    $this->actingAs($user)->post(route('whatsapp.templates.sync', $template))->assertRedirect();
+    expect($template->fresh()->status)->toBe(WhatsAppTemplateStatus::PAUSED);
+
+    $this->actingAs($user)->post(route('whatsapp.templates.resume', $template))->assertRedirect();
+    expect($template->fresh()->status)->toBe(WhatsAppTemplateStatus::APPROVED)
+        ->and($template->fresh()->paused_at)->toBeNull();
+});
+
+test('a pause set by meta cannot be lifted here, nor a draft paused', function () {
+    $user = makeBusinessUser();
+    $account = waAccount($user->business_id);
+    $paused = waTemplate($account, ['status' => WhatsAppTemplateStatus::PAUSED]);
+    $draft = waTemplate($account, ['name' => 'draft', 'status' => WhatsAppTemplateStatus::DRAFT]);
+
+    $this->actingAs($user)->post(route('whatsapp.templates.resume', $paused))->assertStatus(422);
+    $this->actingAs($user)->post(route('whatsapp.templates.pause', $draft))->assertStatus(422);
+
+    expect($paused->fresh()->status)->toBe(WhatsAppTemplateStatus::PAUSED);
+});
+
+test('a template is duplicated as a draft under a free name', function () {
+    $user = makeBusinessUser();
+    $template = waTemplate(waAccount($user->business_id));
+
+    $this->actingAs($user)->post(route('whatsapp.templates.duplicate', $template))->assertRedirect();
+    $this->actingAs($user)->post(route('whatsapp.templates.duplicate', $template))->assertRedirect();
+
+    $copies = WhatsAppTemplate::withoutGlobalScopes()->whereKeyNot($template->id)->orderBy('id')->get();
+    expect($copies->pluck('name')->all())->toBe(['order_confirmation_copy', 'order_confirmation_copy_2'])
+        ->and($copies[0]->status)->toBe(WhatsAppTemplateStatus::DRAFT)
+        ->and($copies[0]->meta_template_id)->toBeNull()
+        ->and($copies[0]->body)->toBe($template->body)
+        ->and($copies[0]->buttons)->toBe($template->buttons);
+});
+
+test('another business cannot duplicate, pause or resume a template', function () {
+    $template = waTemplate(waAccount(makeBusinessUser()->business_id));
+    $stranger = makeBusinessUser();
+
+    foreach (['duplicate', 'pause', 'resume'] as $action) {
+        expect($this->actingAs($stranger)->post(route("whatsapp.templates.{$action}", $template))->status())->toBeIn([403, 404]);
+    }
+
+    expect(WhatsAppTemplate::withoutGlobalScopes()->count())->toBe(1)
+        ->and($template->fresh()->isApproved())->toBeTrue();
+});
+
+test('the templates page names what uses each template', function () {
+    $user = makeBusinessUser();
+    $account = waAccount($user->business_id);
+    $template = waTemplate($account);
+    $account->update(['confirmation_template_id' => $template->id]);
+    WhatsAppAutomation::create([
+        'business_id' => $user->business_id, 'whatsapp_account_id' => $account->id, 'name' => 'Merci', 'is_active' => false,
+        'trigger' => WhatsAppAutomationTrigger::DELIVERED,
+        'flow' => WhatsAppAutomation::linearFlow(WhatsAppAutomationTrigger::DELIVERED, $template->id),
+    ]);
+
+    $this->actingAs($user)->get(route('whatsapp.templates.index'))->assertInertia(fn ($page) => $page
+        ->component('whatsapp/templates')
+        ->where("usedBy.{$template->id}", ['Auto-confirmation', 'Merci']));
+});

@@ -1,6 +1,8 @@
 import { router } from '@inertiajs/react';
-import { Plus, X } from 'lucide-react';
+import { Plus, Send, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { toast } from 'sonner';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -29,6 +31,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { TemplatePreview } from '@/components/whatsapp/template-preview';
 import { useTranslation } from '@/hooks/use-translation';
 import { buttonActions } from '@/lib/whatsapp-flow';
+import { isRtl, templateLanguages } from '@/lib/whatsapp-template';
 import {
     store as storeTemplate,
     update as updateTemplate,
@@ -71,6 +74,22 @@ const fromTemplate = (template: WhatsAppTemplate): Draft => ({
     footer: template.footer ?? '',
     buttons: (template.buttons ?? []).map((b) => ({ ...b })),
 });
+
+/** Meta's rule for names, applied while typing. */
+const toMetaName = (value: string): string =>
+    value
+        .normalize('NFD')
+        .toLowerCase()
+        .replace(/[\s-]+/g, '_')
+        .replace(/[^a-z0-9_]/g, '');
+
+function Counter({ value, max }: { value: string; max: number }) {
+    return (
+        <span className="text-xs text-muted-foreground tabular-nums">
+            {value.length}/{max}
+        </span>
+    );
+}
 
 /**
  * Template editor (UC-W2): fields on the left, the WhatsApp bubble on
@@ -122,7 +141,6 @@ function TemplateForm({
     );
 
     const locked = Boolean(template?.meta_template_id);
-    const bodyLength = draft.body.length;
 
     const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
         setDraft((d) => ({ ...d, [key]: value }));
@@ -152,6 +170,19 @@ function TemplateForm({
         });
     };
 
+    const addButton = () =>
+        set('buttons', [
+            ...draft.buttons,
+            {
+                type: 'quick_reply',
+                text: '',
+                payload:
+                    BUTTON_PAYLOADS.find(
+                        (p) => !draft.buttons.some((b) => b.payload === p),
+                    ) ?? null,
+            },
+        ]);
+
     const payload = useMemo(
         () => ({
             name: draft.name,
@@ -161,24 +192,60 @@ function TemplateForm({
             header_text: draft.header_text.trim() || null,
             body: draft.body,
             footer: draft.footer.trim() || null,
-            buttons: draft.buttons
-                .filter((b) => b.text.trim())
-                .map((b) => ({
-                    text: b.text.trim(),
-                    payload: b.payload ?? null,
-                })),
+            buttons: draft.buttons.map((b) => ({
+                text: b.text.trim(),
+                payload: b.payload ?? null,
+            })),
         }),
         [draft],
     );
 
+    const missing = () => {
+        const found: Record<string, string> = {};
+
+        if (!draft.name.trim()) {
+            found.name = t('Give the template a name.');
+        }
+
+        if (!draft.body.trim()) {
+            found.body = t('Write the message.');
+        }
+
+        draft.buttons.forEach((button, index) => {
+            if (!button.text.trim()) {
+                found[`buttons.${index}.text`] = t('Write the button text.');
+            }
+        });
+
+        return found;
+    };
+
     const send = (submit: boolean) => {
+        const found = missing();
+        setErrors(found);
+
+        if (Object.keys(found).length > 0) {
+            return;
+        }
+
         setProcessing(submit ? 'submit' : 'save');
-        setErrors({});
 
         const options = {
             preserveScroll: true,
             onSuccess: () => onOpenChange(false),
-            onError: (e: Record<string, string>) => setErrors(e),
+            onError: (e: Record<string, string>) => {
+                setErrors(e);
+
+                // Meta refused a new template, but the draft is saved:
+                // sending this form again would create it twice.
+                if (!template && e.submit) {
+                    onOpenChange(false);
+                    toast.error(e.submit, {
+                        description: t('It is saved as a draft.'),
+                        duration: 10000,
+                    });
+                }
+            },
             onFinish: () => setProcessing(null),
         };
 
@@ -198,8 +265,8 @@ function TemplateForm({
     };
 
     return (
-        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-4xl">
-            <DialogHeader>
+        <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 p-0 sm:max-w-5xl">
+            <DialogHeader className="border-b py-4 pr-12 pl-5">
                 <DialogTitle>
                     {template ? t('Edit template') : t('New template')}
                 </DialogTitle>
@@ -214,9 +281,28 @@ function TemplateForm({
                 </DialogDescription>
             </DialogHeader>
 
-            <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
-                <div className="space-y-5">
-                    <div className="grid gap-4 sm:grid-cols-[1fr_120px_150px]">
+            <div className="grid min-h-0 gap-6 overflow-y-auto p-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+                <div className="min-w-0 space-y-5">
+                    {template?.status === 'approved' && (
+                        <Alert className="border-warning/40 bg-warning/12">
+                            <AlertDescription className="text-foreground">
+                                {t(
+                                    'This template is approved. Once you change it, nothing sends it until Meta approves the new version.',
+                                )}
+                            </AlertDescription>
+                        </Alert>
+                    )}
+                    {template?.status === 'rejected' &&
+                        template.rejection_reason && (
+                            <Alert variant="destructive">
+                                <AlertDescription>
+                                    {t('Meta: :reason', {
+                                        reason: template.rejection_reason,
+                                    })}
+                                </AlertDescription>
+                            </Alert>
+                        )}
+                    <div className="grid gap-4 sm:grid-cols-[minmax(0,1.25fr)_minmax(0,0.7fr)_minmax(0,1.1fr)]">
                         <Field>
                             <FieldLabel htmlFor="template_name">
                                 {t('Name')}
@@ -224,11 +310,22 @@ function TemplateForm({
                             <Input
                                 id="template_name"
                                 value={draft.name}
-                                onChange={(e) => set('name', e.target.value)}
+                                onChange={(e) =>
+                                    set('name', toMetaName(e.target.value))
+                                }
+                                className="font-mono text-[13px]"
+                                spellCheck={false}
+                                autoComplete="off"
+                                aria-invalid={Boolean(errors.name)}
                                 disabled={locked}
-                                placeholder={t('Order confirmation')}
+                                placeholder="order_confirmation"
                                 maxLength={120}
                             />
+                            {!locked && !errors.name && (
+                                <FieldDescription className="text-xs">
+                                    {t('Lowercase letters, numbers and _ only')}
+                                </FieldDescription>
+                            )}
                             <FieldError errors={[{ message: errors.name }]} />
                         </Field>
                         <Field>
@@ -252,12 +349,14 @@ function TemplateForm({
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="fr">Français</SelectItem>
-                                    <SelectItem value="ar">العربية</SelectItem>
-                                    <SelectItem value="en">English</SelectItem>
-                                    {!['fr', 'ar', 'en'].includes(
-                                        draft.language,
-                                    ) && (
+                                    {Object.entries(templateLanguages).map(
+                                        ([code, label]) => (
+                                            <SelectItem key={code} value={code}>
+                                                {label}
+                                            </SelectItem>
+                                        ),
+                                    )}
+                                    {!(draft.language in templateLanguages) && (
                                         <SelectItem value={draft.language}>
                                             {draft.language}
                                         </SelectItem>
@@ -289,10 +388,11 @@ function TemplateForm({
                                 </SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="utility">
-                                        {t('Utility (order flow)')}
+                                        {t('Utility')} · {t('Order updates')}
                                     </SelectItem>
                                     <SelectItem value="marketing">
-                                        {t('Marketing')}
+                                        {t('Marketing')} ·{' '}
+                                        {t('Offers, cross-sell')}
                                     </SelectItem>
                                 </SelectContent>
                             </Select>
@@ -303,14 +403,18 @@ function TemplateForm({
                     </div>
 
                     <Field>
-                        <FieldLabel htmlFor="template_header">
-                            {t('Header')}{' '}
-                            <span className="font-normal text-muted-foreground">
-                                ({t('optional')})
-                            </span>
-                        </FieldLabel>
+                        <div className="flex items-baseline justify-between">
+                            <FieldLabel htmlFor="template_header">
+                                {t('Header')}{' '}
+                                <span className="font-normal text-muted-foreground">
+                                    ({t('optional')})
+                                </span>
+                            </FieldLabel>
+                            <Counter value={draft.header_text} max={60} />
+                        </div>
                         <Input
                             id="template_header"
+                            dir="auto"
                             value={draft.header_text}
                             onChange={(e) => set('header_text', e.target.value)}
                             maxLength={60}
@@ -326,9 +430,7 @@ function TemplateForm({
                             <FieldLabel htmlFor="template_body">
                                 {t('Message')}
                             </FieldLabel>
-                            <span className="text-xs text-muted-foreground tabular-nums">
-                                {bodyLength}/1024
-                            </span>
+                            <Counter value={draft.body} max={1024} />
                         </div>
                         <Textarea
                             id="template_body"
@@ -336,7 +438,8 @@ function TemplateForm({
                             onChange={(e) => set('body', e.target.value)}
                             rows={6}
                             maxLength={1024}
-                            dir={draft.language === 'ar' ? 'rtl' : 'ltr'}
+                            dir={isRtl(draft.language) ? 'rtl' : 'ltr'}
+                            aria-invalid={Boolean(errors.body)}
                             placeholder={t(
                                 'Hello {{customer_name}}, thank you for your order {{order_reference}}…',
                             )}
@@ -364,14 +467,18 @@ function TemplateForm({
                     </Field>
 
                     <Field>
-                        <FieldLabel htmlFor="template_footer">
-                            {t('Footer')}{' '}
-                            <span className="font-normal text-muted-foreground">
-                                ({t('optional')})
-                            </span>
-                        </FieldLabel>
+                        <div className="flex items-baseline justify-between">
+                            <FieldLabel htmlFor="template_footer">
+                                {t('Footer')}{' '}
+                                <span className="font-normal text-muted-foreground">
+                                    ({t('optional')})
+                                </span>
+                            </FieldLabel>
+                            <Counter value={draft.footer} max={60} />
+                        </div>
                         <Input
                             id="template_footer"
+                            dir="auto"
                             value={draft.footer}
                             onChange={(e) => set('footer', e.target.value)}
                             maxLength={60}
@@ -381,37 +488,12 @@ function TemplateForm({
                     </Field>
 
                     <Field>
-                        <div className="flex items-center justify-between">
-                            <FieldLabel>{t('Quick-reply buttons')}</FieldLabel>
-                            {draft.buttons.length < 3 && (
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() =>
-                                        set('buttons', [
-                                            ...draft.buttons,
-                                            {
-                                                type: 'quick_reply',
-                                                text: '',
-                                                payload:
-                                                    BUTTON_PAYLOADS.find(
-                                                        (p) =>
-                                                            !draft.buttons.some(
-                                                                (b) =>
-                                                                    b.payload ===
-                                                                    p,
-                                                            ),
-                                                    ) ?? null,
-                                            },
-                                        ])
-                                    }
-                                >
-                                    <Plus className="size-4" />
-                                    {t('Add button')}
-                                </Button>
-                            )}
-                        </div>
+                        <FieldLabel>
+                            {t('Quick-reply buttons')}{' '}
+                            <span className="font-normal text-muted-foreground">
+                                ({t('optional')})
+                            </span>
+                        </FieldLabel>
                         {draft.buttons.length === 0 ? (
                             <FieldDescription>
                                 {t(
@@ -423,7 +505,7 @@ function TemplateForm({
                                 {draft.buttons.map((button, index) => (
                                     <div
                                         key={index}
-                                        className="grid grid-cols-[1fr_150px_auto] gap-2"
+                                        className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
                                     >
                                         <Input
                                             value={button.text}
@@ -442,6 +524,10 @@ function TemplateForm({
                                                 )
                                             }
                                             maxLength={25}
+                                            dir="auto"
+                                            aria-invalid={Boolean(
+                                                errors[`buttons.${index}.text`],
+                                            )}
                                             placeholder={t('Button label')}
                                             aria-label={t('Button :n label', {
                                                 n: index + 1,
@@ -468,6 +554,7 @@ function TemplateForm({
                                             }
                                         >
                                             <SelectTrigger
+                                                className="w-full max-sm:order-last"
                                                 aria-label={t(
                                                     'Button :n action',
                                                     { n: index + 1 },
@@ -511,25 +598,52 @@ function TemplateForm({
                                 ))}
                             </div>
                         )}
-                        <FieldError errors={[{ message: errors.buttons }]} />
+                        {draft.buttons.length < 3 && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                className="border-dashed"
+                                onClick={addButton}
+                            >
+                                <Plus />
+                                {t('Add button')}
+                            </Button>
+                        )}
+                        <FieldError
+                            errors={[
+                                errors.buttons,
+                                errors['buttons.0.text'],
+                                errors['buttons.1.text'],
+                                errors['buttons.2.text'],
+                            ]
+                                .filter(Boolean)
+                                .slice(0, 1)
+                                .map((message) => ({ message }))}
+                        />
                     </Field>
                 </div>
 
-                <div className="lg:sticky lg:top-0 lg:self-start">
+                <div className="max-lg:order-first lg:sticky lg:top-0 lg:self-start">
                     <TemplatePreview
                         headerText={draft.header_text}
                         body={draft.body}
                         footer={draft.footer}
                         buttons={draft.buttons}
                         values={sample}
-                        rtl={draft.language === 'ar'}
+                        rtl={isRtl(draft.language)}
+                        highlight
                     />
                 </div>
             </div>
 
-            <FieldError errors={[{ message: errors.submit }]} />
+            {errors.submit && (
+                <FieldError
+                    className="border-t px-5 py-3"
+                    errors={[{ message: errors.submit }]}
+                />
+            )}
 
-            <DialogFooter className="gap-2 sm:justify-between">
+            <DialogFooter className="mx-0 mb-0 gap-2 px-5 py-3 sm:justify-between">
                 <Button
                     type="button"
                     variant="ghost"
@@ -537,16 +651,12 @@ function TemplateForm({
                 >
                     {t('Cancel')}
                 </Button>
-                <div className="flex gap-2">
+                <div className="flex gap-2 max-sm:flex-col-reverse">
                     <Button
                         type="button"
                         variant="outline"
                         onClick={() => send(false)}
-                        disabled={
-                            processing !== null ||
-                            !draft.body.trim() ||
-                            !draft.name.trim()
-                        }
+                        disabled={processing !== null}
                     >
                         {processing === 'save' && (
                             <Spinner className="size-4" />
@@ -556,15 +666,9 @@ function TemplateForm({
                     <Button
                         type="button"
                         onClick={() => send(true)}
-                        disabled={
-                            processing !== null ||
-                            !draft.body.trim() ||
-                            !draft.name.trim()
-                        }
+                        disabled={processing !== null}
                     >
-                        {processing === 'submit' && (
-                            <Spinner className="size-4" />
-                        )}
+                        {processing === 'submit' ? <Spinner /> : <Send />}
                         {locked ? t('Save and resubmit') : t('Submit to Meta')}
                     </Button>
                 </div>

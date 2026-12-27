@@ -133,7 +133,7 @@ class WhatsAppController extends Controller
             'account' => $this->accountPayload($account),
             'accounts' => $this->switcher($request),
             'templates' => $account ? $this->templatesFor($account) : collect(),
-            'usedTemplateIds' => $account ? $this->usedTemplateIds($account) : [],
+            'usedBy' => (object) ($account ? $this->templateUses($account) : []),
             'variables' => WhatsAppTemplate::VARIABLES,
             'sample' => WhatsAppTemplateService::SAMPLE,
         ]);
@@ -347,20 +347,38 @@ class WhatsAppController extends Controller
     }
 
     /**
-     * @return array<int, int>
+     * What sends each template, by name: automations, switched on or not,
+     * the auto-confirmation, and campaigns still to finish.
+     *
+     * @return array<int, list<string>>
      */
-    private function usedTemplateIds(WhatsAppAccount $account): array
+    private function templateUses(WhatsAppAccount $account): array
     {
-        $ids = WhatsAppAutomation::where('whatsapp_account_id', $account->id)->get()
-            ->flatMap(fn (WhatsAppAutomation $a): array => $a->templateIds())
-            ->push($account->confirmation_template_id, $account->thank_you_template_id)
-            ->merge(WhatsAppCampaign::where('whatsapp_account_id', $account->id)
-                ->whereNotIn('status', [WhatsAppCampaignStatus::DONE, WhatsAppCampaignStatus::CANCELLED])
-                ->pluck('template_id'))
-            ->filter()
-            ->unique()
-            ->values();
+        $uses = [];
 
-        return $ids->map(fn ($id): int => (int) $id)->all();
+        if ($account->confirmation_template_id) {
+            $uses[$account->confirmation_template_id][] = __('Auto-confirmation');
+        }
+
+        if ($account->thank_you_template_id) {
+            $uses[$account->thank_you_template_id][] = __('Thank-you message');
+        }
+
+        foreach (WhatsAppAutomation::where('whatsapp_account_id', $account->id)->orderByDesc('is_active')->orderBy('id')->get() as $automation) {
+            foreach (array_unique($automation->templateIds()) as $id) {
+                $uses[$id][] = $automation->name;
+            }
+        }
+
+        $campaigns = WhatsAppCampaign::where('whatsapp_account_id', $account->id)
+            ->whereNotNull('template_id')
+            ->whereNotIn('status', [WhatsAppCampaignStatus::DONE, WhatsAppCampaignStatus::CANCELLED])
+            ->get(['id', 'name', 'template_id']);
+
+        foreach ($campaigns as $campaign) {
+            $uses[(int) $campaign->template_id][] = $campaign->name;
+        }
+
+        return $uses;
     }
 }
