@@ -772,4 +772,234 @@ status-changed events), `CalculateAgentCommission`.
   or restricted to Owner/Manager only.
 - Exact fields required for a manual order (UC-5) — minimum viable set vs.
   full parity with store-sourced orders.
-![alt text](image.png)
+
+## 13. WhatsApp Business API module
+
+### 13.1 Purpose and business model
+
+Automate customer-facing order communication over WhatsApp: when an
+order arrives, the system messages the customer a customizable template
+with interactive buttons (Confirm / Edit / Cancel); the customer's tap
+updates the order without an agent. On top of the same infrastructure the
+module provides a visual automation builder and bulk campaigns.
+
+**Billing model (decided)**: no subscription, no resale, no wallet. Each
+tenant links **their own Meta Business account** and puts **their own
+card** in their Meta Business Manager. Meta bills the tenant directly
+(~$0.04 per utility conversation in Morocco; a conversation is a 24-hour
+window opened by a template). EasyFlow stores no money and takes no
+margin; it only shows an informational usage counter (messages sent,
+estimated Meta cost per month) so the owner understands their Meta bill.
+
+Provider: **official Meta WhatsApp Cloud API** only. Unofficial gateways
+are excluded (ban risk, no buttons, no template approval).
+
+One-time platform prerequisites (EasyFlow side, not per tenant): a Meta
+developer app with the WhatsApp product, Embedded Signup (Tech Provider)
+approval, and the platform webhook URL registered.
+
+### 13.2 Actors
+
+| Actor | Access |
+|---|---|
+| Owner | Link/unlink numbers, templates, automations, campaigns, usage page |
+| Manager | Same except linking/unlinking numbers |
+| Confirmation agent | Sees WhatsApp activity on the order (messages, button replies); takes over orders flagged "Edit requested" |
+| Customer | Receives messages, taps buttons, replies — no EasyFlow account |
+| Super admin | Read-only visibility of module adoption; no billing role |
+
+### 13.3 Linking numbers (UC-W1)
+
+Self-service via **Meta Embedded Signup**: Settings → WhatsApp → "Link a
+number" opens the Meta popup; the user signs in with a Facebook login,
+picks or creates a Business Portfolio and a WhatsApp Business Account
+(WABA), adds a phone number and verifies it by SMS/call. On callback the
+platform exchanges the code and stores `waba_id`, `phone_number_id`, the
+display number and an **encrypted** access token.
+
+Rules:
+- A tenant may link **multiple numbers**. Each store is assigned one
+  number; one number is marked default (used when a store has none).
+- The number must not be active on the consumer WhatsApp/WhatsApp
+  Business app (the API takes it over) — the UI warns about this.
+- Unverified Meta businesses are capped by Meta at 250 business-initiated
+  conversations per day (then 1k/10k/100k as Meta raises the tier). The
+  tenant completes Meta business verification themselves; the UI surfaces
+  the current tier and Meta's displayed quality rating per number.
+- Unlinking a number disables every automation and scheduled send bound
+  to it (with a confirmation dialog listing them).
+
+### 13.4 Templates (UC-W2)
+
+Templates are Meta-approved message bodies — required for any
+business-initiated message. Editor in Settings → WhatsApp → Templates:
+
+- Body with variables: `{{customer_name}}`, `{{product}}`, `{{qty}}`,
+  `{{total}}`, `{{store_name}}`, `{{order_reference}}`.
+- Optional header (text or image) and footer.
+- Up to 3 quick-reply buttons (e.g. ✅ Confirm · ✏️ Edit · ❌ Cancel).
+- Language: Arabic, French or English (author-written, not translated).
+- Category: **Utility** (order flow) or **Marketing** (campaigns).
+- Live WhatsApp-style preview bubble with sample data.
+
+Lifecycle: created in EasyFlow → submitted to Meta via API → status
+webhook updates `pending → approved | rejected` (rejection reason shown;
+edit and resubmit). Editing an approved template re-enters review.
+Templates belong to one WABA, so they are scoped to a linked number set.
+The system ships three ready-made templates to duplicate: order
+confirmation, out for delivery, thank-you after delivery.
+
+### 13.5 Auto-confirmation flow (UC-W3)
+
+1. Order created (store webhook or manual) → if the tenant has an active
+   number for that store, an approved confirmation template, and the
+   feature enabled, a queued job sends the template with the order's
+   variable values. The send is logged on the order timeline.
+2. Customer taps a button; the platform webhook receives it with the
+   context message id, which maps to the exact order:
+   - **Confirm** → `confirmation_status = confirmed`, status event
+     attributed to "customer via WhatsApp"; optional thank-you template.
+   - **Cancel** → bot sends a reason list (24h session, free-form
+     allowed); order cancelled with the chosen reason.
+   - **Edit** → bot asks what to change; the order is flagged
+     **Edit requested** and jumps to the top of the confirmation queue
+     for a human agent. The bot never edits orders itself.
+3. No reply within a configurable window → the order simply remains in
+   the normal agent queue. WhatsApp is a filter before agents, never a
+   replacement; every WhatsApp state is visible to agents on the order.
+4. A free-text reply (no button) is matched to the customer's latest
+   open order and surfaced to agents; keyword automations (13.6) may act
+   on it first.
+
+Guards: delivery/read/failure statuses from Meta update the message log;
+failed sends put the order back on the agent path immediately. Statuses
+written by the bot flow through the same state machine, events and
+audit trail as agent actions (section 7, 11).
+
+### 13.6 Automations (UC-W4)
+
+A per-tenant automation engine stored and executed as a **graph**
+(`{nodes, edges}`), with two editing surfaces over the same data:
+a simple drawer form (Phase 1) that generates a linear 3–4 node graph,
+and a **canvas builder** (React Flow, Phase 2) with trigger → condition
+branches (true/false edges) → delay → action nodes, node click opening a
+config drawer.
+
+**Trigger catalog** (picker drawer grouped by category):
+
+| Category | Triggers |
+|---|---|
+| Order | created, confirmed, cancelled, fake, no answer after N attempts, callback due |
+| Shipping | shipment created, out for delivery, delivered, returned/refused |
+| Message | message received, button clicked, no reply after X hours |
+| Customer | first order, returning customer, blacklisted |
+
+**Conditions**: groups with **AND inside a group, OR between groups**
+(JSON: outer array = OR, inner arrays = AND). Fields by context:
+
+- Order: store, source platform, city (in list), total (≥ ≤), first-time
+  vs returning customer, call attempts ≥ N, order status.
+- Message: body contains/is/starts with, message type (text, image,
+  audio, location, button reply), **button clicked is**, **replied to
+  template is**, received on number, within 24h session, is first
+  message, time of day, customer has an open order, customer blacklisted.
+
+**Schedule** (`schedule_mode`): `now` | `delay` (X minutes/hours/days)
+| `at_time` (next occurrence of HH:MM, or an exact datetime for
+one-shots). Optional tenant quiet hours (e.g. 22:00–08:00) push sends to
+the next allowed time.
+
+**Actions**: send template (number + template + variable mapping), set
+order confirmation status, flag for agent / move to queue top, assign to
+agent, add tag, notify owner (push/WhatsApp).
+
+Execution: a trigger event enqueues a walker job that evaluates the
+graph node by node, follows the true/false edge out of each condition,
+materializes delay nodes as rows in `whatsapp_scheduled_steps`
+(`run_at`), and resumes from there when due. A scheduled step is
+**dropped if stale** (order cancelled/confirmed before `run_at`). Every
+traversal is logged per order ("trigger → condition ✓ → sent X") for
+debugging. The automations list page renders each flow as a sentence
+with sent-count and an on/off toggle.
+
+### 13.7 Campaigns (UC-W5)
+
+Bulk template sends, created in a 3-step wizard:
+
+1. **Message**: linked number + approved Marketing template + variable
+   mapping, live preview.
+2. **Audience**: filter own customers from order history (city, store,
+   has delivered order, last order < N days, tags) or upload CSV.
+   Auto-excluded: blacklisted numbers, opt-outs, duplicates. Live
+   recipient count shown.
+3. **Schedule**: now or date & time; optional quiet-hours respect.
+
+Campaigns page: name, template, audience size, status (Draft /
+Scheduled / Sending / Done / Paused), progress, date; actions pause,
+duplicate, cancel. Detail page: funnel (sent → delivered → read →
+replied, clicks **per button**), failures, opt-outs, and a per-recipient
+table with individual status and reply. Replies enter the normal
+Message automations.
+
+Mechanics: sending is throttled through the queue to the tenant's Meta
+daily tier; audiences larger than the remaining daily cap are spread
+over following days (shown in the UI). Any inbound "STOP"-type reply
+sets an opt-out flag on the customer phone, excluded from all future
+campaigns (not from transactional order messages).
+
+### 13.8 Data model additions
+
+- **`whatsapp_accounts`** — tenant-scoped: waba_id, phone_number_id,
+  display number, encrypted access token, status, quality rating,
+  messaging tier, is_default.
+- **`store_whatsapp_account`** — store → account assignment.
+- **`whatsapp_templates`** — account_id, name, language, category, body,
+  header/footer, buttons (json), meta_template_id, status,
+  rejection_reason.
+- **`whatsapp_messages`** — order_id nullable, customer phone,
+  account_id, direction, template_id nullable, meta message id, status
+  (queued/sent/delivered/read/failed), error, conversation id, campaign
+  or automation provenance.
+- **`whatsapp_automations`** — name, flow (json graph), is_active,
+  sent_count.
+- **`whatsapp_scheduled_steps`** — automation_id, order_id, node id,
+  run_at, status.
+- **`whatsapp_campaigns`** + **`whatsapp_campaign_recipients`** —
+  wizard fields, per-recipient status/message link.
+- **`customer_optouts`** — phone, source, date.
+- Orders gain a `whatsapp_edit_requested` flag (or equivalent queue
+  flag) surfaced in the confirmation queue.
+
+All customer phone data follows the existing PII encryption rule; Meta
+access tokens are encrypted at rest and never logged.
+
+### 13.9 Webhooks and events
+
+One platform webhook endpoint (verified with Meta's signature) receives:
+message statuses, inbound messages/button replies, and template status
+updates; each is dispatched as an internal event (`WhatsAppMessage
+StatusChanged`, `WhatsAppInboundReceived`, `WhatsAppTemplateReviewed`)
+consumed by the automation engine and the order timeline. Bot-driven
+status changes reuse the existing `OrderConfirmationStatusChanged` event
+so stats, commissions exclusions and audit behave consistently (bot
+changes carry no agent id and earn no commission).
+
+### 13.10 Build phases
+
+- **Phase 1**: Embedded Signup linking (single number), template editor
+  + approval, auto-confirmation flow (Confirm/Cancel buttons, Edit
+  handoff), drawer-form automations for created / out-for-delivery /
+  delivered, usage counter page.
+- **Phase 2**: multiple numbers with per-store assignment, canvas
+  builder, condition groups AND/OR, delays and at-time scheduling, quiet
+  hours, reminder recipes.
+- **Phase 3**: campaigns (wizard, throttling, stats), opt-out handling,
+  keyword automations on free text.
+
+### 13.11 Open items
+
+- Final default templates' wording (AR/FR) and which is pre-enabled.
+- The no-reply window default before the order returns to agents.
+- Whether `Edit requested` creates a distinct confirmation status or a
+  queue flag only (this spec assumes a flag).
+- Daraja/local alternatives are out of scope; Cloud API only.
