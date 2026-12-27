@@ -25,26 +25,25 @@ import {
 import { useTranslation } from '@/hooks/use-translation';
 import WhatsAppLayout from '@/layouts/whatsapp/layout';
 import { cn } from '@/lib/utils';
-import {
-    categoryLabels,
-    flowCategory,
-    recipes,
-    recipeState,
-} from '@/lib/whatsapp-flow';
-import type { FlowCategory, Recipe } from '@/lib/whatsapp-flow';
+import { categoryLabels, flowCategory, recipeState } from '@/lib/whatsapp-flow';
+import type { FlowCategory } from '@/lib/whatsapp-flow';
 import {
     create as createAutomation,
+    edit as editAutomation,
     index as automationsIndex,
 } from '@/routes/whatsapp/automations';
 import type {
     WhatsAppAccount,
     WhatsAppAccountSummary,
     WhatsAppFlow,
+    WhatsAppRecipe,
     WhatsAppTemplate,
 } from '@/types';
 
 type Item = {
-    recipe: Recipe;
+    recipe: WhatsAppRecipe;
+    /** The number's own copy of it. */
+    installedId: number | null;
     flow: WhatsAppFlow;
     category: FlowCategory;
     state: keyof typeof states;
@@ -76,10 +75,15 @@ export default function AutomationTemplates({
     account,
     accounts,
     templates,
+    recipes,
+    installed,
 }: {
     account: WhatsAppAccount;
     accounts: WhatsAppAccountSummary[];
     templates: WhatsAppTemplate[];
+    recipes: WhatsAppRecipe[];
+    /** Recipe key → automation id. */
+    installed: Record<string, number>;
 }) {
     const { t } = useTranslation();
     const [category, setCategory] = useState<CategoryChoice>('all');
@@ -89,7 +93,7 @@ export default function AutomationTemplates({
     const items = useMemo(
         () =>
             recipes.map((recipe): Item => {
-                const flow = recipe.build(templates);
+                const { flow } = recipe;
                 const send = flow.nodes.find(
                     (n) =>
                         n.type === 'action' &&
@@ -105,6 +109,7 @@ export default function AutomationTemplates({
 
                 return {
                     recipe,
+                    installedId: installed[recipe.key] ?? null,
                     flow,
                     category: flowCategory(flow),
                     state:
@@ -115,7 +120,7 @@ export default function AutomationTemplates({
                         templates.find((tpl) => tpl.id === id)?.name ?? null,
                 };
             }),
-        [templates],
+        [templates, recipes, installed],
     );
 
     const words = search.trim().toLowerCase();
@@ -225,12 +230,16 @@ export default function AutomationTemplates({
                     {shown.map((item) => (
                         <li key={item.recipe.key}>
                             <Link
-                                href={createAutomation({
-                                    query: {
-                                        account: account.id,
-                                        recipe: item.recipe.key,
-                                    },
-                                })}
+                                href={
+                                    item.installedId
+                                        ? editAutomation(item.installedId)
+                                        : createAutomation({
+                                              query: {
+                                                  account: account.id,
+                                                  recipe: item.recipe.key,
+                                              },
+                                          })
+                                }
                                 className={cn(
                                     'group outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
                                     view === 'grid'
@@ -267,6 +276,11 @@ function CardBody({ item }: { item: Item }) {
                     >
                         {t(categoryLabels[item.category])}
                     </Badge>
+                    {item.recipe.starter && (
+                        <Badge className="absolute top-3 right-3">
+                            {t('Start here')}
+                        </Badge>
+                    )}
                 </span>
                 <span className="flex flex-1 flex-col gap-1.5 p-4">
                     <span className="flex items-start justify-between gap-3">

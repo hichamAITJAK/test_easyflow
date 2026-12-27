@@ -8,6 +8,7 @@ use App\Jobs\WhatsApp\StartWhatsAppAutomationJob;
 use App\Models\Order;
 use App\Models\WhatsAppAccount;
 use App\Models\WhatsAppAutomation;
+use App\Models\WhatsAppAutomationRun;
 use App\Models\WhatsAppTemplate;
 
 /**
@@ -29,23 +30,30 @@ class WhatsAppAutomationRunner
             return;
         }
 
-        if ($trigger === WhatsAppAutomationTrigger::ORDER_CREATED) {
-            $this->queueAutoConfirmation($order, $account);
-        }
-
         $automations = WhatsAppAutomation::withoutGlobalScopes()
             ->where('business_id', $order->business_id)
             ->where('whatsapp_account_id', $account->id)
             ->where('trigger', $trigger->value)
             ->where('is_active', true)
-            ->get();
+            ->orderBy('id')
+            ->get()
+            // "Refused", then "returned" as the parcel travels back, is one event.
+            ->reject(fn (WhatsAppAutomation $a): bool => $trigger === WhatsAppAutomationTrigger::RETURNED && $this->alreadyRan($a, $order))
+            // Only one confirmation request goes out per order: the one
+            // written for returning customers comes before the general one.
+            ->sortByDesc(fn (WhatsAppAutomation $a): bool => $a->isForReturningCustomers());
 
         foreach ($automations as $automation) {
             StartWhatsAppAutomationJob::dispatch($automation->id, $order->id);
         }
+
+        if ($trigger === WhatsAppAutomationTrigger::ORDER_CREATED) {
+            // Leaves the automations the time to ask for a call first.
+            $this->queueAutoConfirmation($order, $account, $automations->isEmpty() ? 0 : 10);
+        }
     }
 
-    private function queueAutoConfirmation(Order $order, WhatsAppAccount $account): void
+    private function queueAutoConfirmation(Order $order, WhatsAppAccount $account, int $delay): void
     {
         if (! $account->auto_confirmation_enabled || ! $account->confirmation_template_id) {
             return;
@@ -55,7 +63,15 @@ class WhatsAppAutomationRunner
             return;
         }
 
-        SendWhatsAppTemplateJob::dispatch($order->id, $account->id, $account->confirmation_template_id);
+        SendWhatsAppTemplateJob::dispatch($order->id, $account->id, $account->confirmation_template_id)->delay($delay);
+    }
+
+    private function alreadyRan(WhatsAppAutomation $automation, Order $order): bool
+    {
+        return WhatsAppAutomationRun::withoutGlobalScopes()
+            ->where('automation_id', $automation->id)
+            ->where('order_id', $order->id)
+            ->exists();
     }
 
     /**

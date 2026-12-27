@@ -23,6 +23,7 @@ import { canChangeRecipient } from '@/components/orders/change-recipient-dialog'
 import {
     AssignedAgent,
     SamePhoneOrders,
+    WhatsAppOrderBadges,
 } from '@/components/orders/order-detail';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -371,6 +372,7 @@ export function OrderViewDialog({
                                 {t('Blacklisted')}
                             </Badge>
                         )}
+                        <WhatsAppOrderBadges order={current} />
 
                         <div className="ml-auto flex items-center gap-2">
                             {(menu.length > 0 || canDelete) && (

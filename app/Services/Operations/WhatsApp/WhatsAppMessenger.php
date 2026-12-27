@@ -9,6 +9,7 @@ use App\Models\WhatsAppCampaign;
 use App\Models\WhatsAppMessage;
 use App\Models\WhatsAppTemplate;
 use App\Services\Connectivity\WhatsApp\WhatsAppCloudClient;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -20,6 +21,15 @@ use Throwable;
 class WhatsAppMessenger
 {
     public function __construct(private readonly WhatsAppTemplateService $templates) {}
+
+    /**
+     * Whether this confirmation request is the first for a new order: the
+     * auto-confirmation and several automations may all want to send one.
+     */
+    public static function claimConfirmation(Order $order): bool
+    {
+        return Cache::add("whatsapp-confirmation:{$order->id}", true, now()->addMinutes(5));
+    }
 
     public function sendTemplate(WhatsAppAccount $account, WhatsAppTemplate $template, Order $order, ?int $automationId = null): WhatsAppMessage
     {
@@ -80,9 +90,9 @@ class WhatsAppMessenger
     /**
      * @param  array<int, array{id: string, title: string, description?: string}>  $rows
      */
-    public function sendList(WhatsAppAccount $account, ?Order $order, string $phone, string $body, string $buttonLabel, array $rows): WhatsAppMessage
+    public function sendList(WhatsAppAccount $account, ?Order $order, string $phone, string $body, string $buttonLabel, array $rows, ?int $automationId = null): WhatsAppMessage
     {
-        $message = $this->log($account, $order, $phone, ['type' => 'interactive', 'body' => $body]);
+        $message = $this->log($account, $order, $phone, ['type' => 'interactive', 'body' => $body, 'automation_id' => $automationId]);
 
         return $this->deliver($message, fn (WhatsAppCloudClient $client): string => $client->sendList(
             $account->phone_number_id,
@@ -90,6 +100,21 @@ class WhatsAppMessenger
             $body,
             $buttonLabel,
             $rows,
+        ));
+    }
+
+    /**
+     * @param  array<int, array{payload: string, text: string}>  $buttons
+     */
+    public function sendButtons(WhatsAppAccount $account, ?Order $order, string $phone, string $body, array $buttons, ?int $automationId = null): WhatsAppMessage
+    {
+        $message = $this->log($account, $order, $phone, ['type' => 'interactive', 'body' => $body, 'automation_id' => $automationId]);
+
+        return $this->deliver($message, fn (WhatsAppCloudClient $client): string => $client->sendButtons(
+            $account->phone_number_id,
+            WhatsAppCloudClient::recipient($phone),
+            $body,
+            $buttons,
         ));
     }
 

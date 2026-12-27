@@ -38,7 +38,18 @@ class WhatsAppFlowValidator
         'customer_type' => ['is'],
         'is_blacklisted' => ['is'],
         'customer_replied' => ['is'],
+        'address_complete' => ['is'],
+        'delivered_orders' => ['gte', 'lte'],
+        'refused_orders' => ['gte', 'lte'],
+        'days_without_update' => ['gte', 'lte'],
     ];
+
+    /** Steps that answer a message, and those that need time or an order. */
+    private const ONLY_AFTER_MESSAGE = ['send_text', 'send_buttons', 'cancel_reasons', 'stop_bot', 'flag_edit'];
+
+    private const NEVER_AFTER_MESSAGE = ['delay', 'set_status', 'send_template', 'require_call'];
+
+    private const MAX_TAG = 30;
 
     /** @var array<string, string> */
     private array $errors = [];
@@ -135,10 +146,12 @@ class WhatsAppFlowValidator
         foreach ($nodes as $id => $node) {
             $kind = $node['type'] === 'action' ? ($node['data']['action'] ?? null) : $node['type'];
 
-            if ($answers && in_array($kind, ['delay', 'set_status', 'send_template'], true)) {
+            if ($answers && in_array($kind, self::NEVER_AFTER_MESSAGE, true)) {
                 $this->errors["nodes.{$id}"] ??= __('Not possible when a message starts the flow. Remove this step.');
-            } elseif (! $answers && $kind === 'send_text') {
-                $this->errors["nodes.{$id}"] ??= __('Only possible when a message starts the flow. Send a template instead.');
+            } elseif (! $answers && in_array($kind, self::ONLY_AFTER_MESSAGE, true)) {
+                $this->errors["nodes.{$id}"] ??= in_array($kind, ['send_text', 'send_buttons'], true)
+                    ? __('Only possible when a message starts the flow. Send a template instead.')
+                    : __('Only possible when a message starts the flow. Remove this step.');
             }
         }
     }
@@ -221,6 +234,10 @@ class WhatsAppFlowValidator
      */
     private function keywords(array $data): array|string
     {
+        if (in_array($data['match'] ?? null, WhatsAppKeywordMatcher::KINDS, true)) {
+            return ['trigger' => WhatsAppAutomationTrigger::MESSAGE_RECEIVED->value, 'match' => $data['match'], 'keywords' => []];
+        }
+
         $keywords = [];
 
         foreach (is_array($data['keywords'] ?? null) ? $data['keywords'] : [] as $keyword) {
@@ -280,6 +297,33 @@ class WhatsAppFlowValidator
     }
 
     /**
+     * Meta's limits: three buttons of 20 characters, all different.
+     *
+     * @return array<int, array{text: string, payload: string}>|string
+     */
+    private function buttons(mixed $input): array|string
+    {
+        $buttons = [];
+
+        foreach (is_array($input) ? $input : [] as $button) {
+            $text = is_array($button) && is_string($button['text'] ?? null) ? trim($button['text']) : '';
+            $payload = is_array($button) ? ($button['payload'] ?? null) : null;
+
+            if ($text === '' || mb_strlen($text) > 20 || ! is_string($payload) || ! in_array($payload, WhatsAppButtonActions::PAYLOADS, true)) {
+                return __('Each button needs a text of at most 20 characters and an action.');
+            }
+
+            $buttons[$payload] = ['text' => $text, 'payload' => $payload];
+        }
+
+        if ($buttons === [] || count($buttons) > 3 || count($buttons) !== count((array) $input) || count(array_unique(array_column($buttons, 'text'))) !== count($buttons)) {
+            return __('Add 1 to 3 buttons, each with its own text and action.');
+        }
+
+        return array_values($buttons);
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>|string
      */
@@ -318,6 +362,33 @@ class WhatsAppFlowValidator
 
             case 'send_text':
                 return $this->reply($data);
+
+            case 'send_buttons':
+                $reply = $this->reply($data);
+
+                if (is_string($reply)) {
+                    return $reply;
+                }
+
+                $buttons = $this->buttons($data['buttons'] ?? null);
+
+                return is_string($buttons) ? $buttons : [...$reply, 'action' => 'send_buttons', 'buttons' => $buttons];
+
+            case 'tag_order':
+                $tag = is_string($data['tag'] ?? null) ? trim($data['tag']) : '';
+
+                return $tag !== '' && mb_strlen($tag) <= self::MAX_TAG
+                    ? ['action' => 'tag_order', 'tag' => $tag]
+                    : __('Write a label of at most :max characters.', ['max' => self::MAX_TAG]);
+
+            case 'require_call':
+                return ['action' => 'require_call', 'mode' => ($data['mode'] ?? null) === 'first' ? 'first' : 'confirm'];
+
+            case 'alert_team':
+            case 'stop_bot':
+            case 'cancel_reasons':
+            case 'flag_edit':
+                return ['action' => $data['action']];
 
             case 'set_status':
                 return in_array($data['status'] ?? null, WhatsAppFlowWalker::SETTABLE_STATUSES, true)
@@ -391,6 +462,9 @@ class WhatsAppFlowValidator
                 return is_numeric($value) && $value >= 0 && $value <= 10_000_000 ? (float) $value : null;
 
             case 'call_attempts':
+            case 'delivered_orders':
+            case 'refused_orders':
+            case 'days_without_update':
                 $count = filter_var($value, FILTER_VALIDATE_INT);
 
                 return $count !== false && $count >= 0 && $count <= 50 ? $count : null;
@@ -400,6 +474,7 @@ class WhatsAppFlowValidator
 
             case 'is_blacklisted':
             case 'customer_replied':
+            case 'address_complete':
                 return in_array($value, ['yes', 'no'], true) ? $value : null;
         }
 

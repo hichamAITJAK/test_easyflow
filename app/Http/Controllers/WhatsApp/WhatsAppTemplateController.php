@@ -5,6 +5,7 @@ namespace App\Http\Controllers\WhatsApp;
 use App\Enums\WhatsAppTemplateStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\WhatsApp\StoreTemplateRequest;
+use App\Jobs\WhatsApp\SubmitWhatsAppTemplateJob;
 use App\Models\WhatsAppAccount;
 use App\Models\WhatsAppTemplate;
 use App\Services\Connectivity\WhatsApp\WhatsAppCloudClient;
@@ -99,6 +100,21 @@ class WhatsAppTemplateController extends Controller
             'type' => 'success',
             'message' => $template->isApproved() ? __('Template approved by Meta.') : __('Template submitted to Meta for review.'),
         ]);
+
+        return back();
+    }
+
+    /**
+     * Every draft of a number to Meta, one queued job each.
+     */
+    public function submitAll(Request $request): RedirectResponse
+    {
+        $drafts = WhatsAppTemplate::where('whatsapp_account_id', $this->account($request)->id)
+            ->where('status', WhatsAppTemplateStatus::DRAFT)
+            ->pluck('id')
+            ->each(fn (int $id) => SubmitWhatsAppTemplateJob::dispatch($id));
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __(':count templates are on their way to Meta. Refresh in a minute.', ['count' => $drafts->count()])]);
 
         return back();
     }

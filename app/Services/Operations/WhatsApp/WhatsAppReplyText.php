@@ -13,7 +13,7 @@ use App\Models\WhatsAppAccount;
  */
 class WhatsAppReplyText
 {
-    public const VARIABLES = ['customer_name', 'order_reference', 'delivery_status', 'product', 'total', 'store_name'];
+    public const VARIABLES = ['customer_name', 'order_reference', 'delivery_status', 'product', 'total', 'store_name', 'tracking', 'shop_link', 'opening_time'];
 
     /** These mean nothing without an order. */
     private const NEEDS_ORDER = ['order_reference', 'delivery_status', 'product', 'total'];
@@ -35,8 +35,15 @@ class WhatsAppReplyText
         }
 
         $values = $order !== null
-            ? [...$this->templates->valuesFor($order), 'delivery_status' => $this->status($order, $this->isArabic($text) ? 'ar' : 'fr')]
-            : ['store_name' => (string) $account->verified_name];
+            ? [
+                ...$this->templates->valuesFor($order),
+                'delivery_status' => $this->status($order, $this->isArabic($text) ? 'ar' : 'fr'),
+                'tracking' => $this->tracking($order, $this->isArabic($text)),
+            ]
+            : ['store_name' => (string) $account->verified_name, 'tracking' => ''];
+
+        $values['opening_time'] = $account->quiet_end ?? '09:00';
+        $values['shop_link'] = str_contains($text, 'shop_link') ? (string) WhatsAppButtonActions::shopUrl($account, $order) : '';
 
         if ($order === null || trim((string) $order->customer_name) === '') {
             $values['customer_name'] = '';
@@ -57,6 +64,14 @@ class WhatsAppReplyText
         preg_match_all('/\{\{\s*([^{}]*?)\s*\}\}/', $text, $matches);
 
         return array_values(array_unique($matches[1]));
+    }
+
+    /** A whole sentence, so that nothing dangles before the parcel ships. */
+    private function tracking(Order $order, bool $arabic): string
+    {
+        $number = trim((string) $order->courier_tracking_number);
+
+        return $number === '' ? '' : ($arabic ? "رقم التتبع: {$number}" : "Numéro de suivi : {$number}");
     }
 
     /** Where the order stands, in words meant for the customer. */

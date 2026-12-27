@@ -50,6 +50,7 @@ import {
     destroy as destroyTemplate,
     importMethod as importTemplates,
     submit as submitTemplate,
+    submitAll,
     sync as syncTemplate,
 } from '@/routes/whatsapp/templates';
 import type { WhatsAppTemplate } from '@/types';
@@ -79,6 +80,8 @@ export function TemplatesCard({
     const [deleting, setDeleting] = useState<WhatsAppTemplate | null>(null);
 
     const [importing, setImporting] = useState(false);
+    const [sendingAll, setSendingAll] = useState(false);
+    const drafts = templates.filter((tpl) => tpl.status === 'draft').length;
 
     const importFromMeta = () =>
         router.post(
@@ -107,7 +110,7 @@ export function TemplatesCard({
                         </CardTitle>
                         <CardDescription>
                             {t(
-                                'Meta-approved messages your number may start a conversation with. Three starters are ready to edit.',
+                                'Meta-approved messages your number may start a conversation with. The ready-made automations use the ones below.',
                             )}
                         </CardDescription>
                     </div>
@@ -129,6 +132,17 @@ export function TemplatesCard({
                             )}
                             {t('Import from Meta')}
                         </Button>
+                        {drafts > 0 && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setSendingAll(true)}
+                            >
+                                <Send className="size-4" />
+                                {t('Send drafts to Meta')} ({drafts})
+                            </Button>
+                        )}
                         <Button
                             type="button"
                             size="sm"
@@ -300,6 +314,37 @@ export function TemplatesCard({
                 sample={sample}
                 accountId={accountId}
             />
+
+            <AlertDialog open={sendingAll} onOpenChange={setSendingAll}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>
+                            {t('Send :count drafts to Meta?', {
+                                count: drafts,
+                            })}
+                        </AlertDialogTitle>
+                        <AlertDialogDescription>
+                            {t(
+                                'Read them first: while Meta reviews a template you cannot change it. No customer receives anything.',
+                            )}
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={() =>
+                                router.post(
+                                    submitAll().url,
+                                    { whatsapp_account_id: accountId },
+                                    { preserveScroll: true },
+                                )
+                            }
+                        >
+                            {t('Send to Meta')}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
 
             <AlertDialog
                 open={deleting !== null}

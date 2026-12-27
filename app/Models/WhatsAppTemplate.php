@@ -42,7 +42,7 @@ class WhatsAppTemplate extends Model
     protected $table = 'whatsapp_templates';
 
     /** The variables a template body may use, in the order Meta numbers them. */
-    public const VARIABLES = ['customer_name', 'product', 'qty', 'total', 'store_name', 'order_reference'];
+    public const VARIABLES = ['customer_name', 'product', 'qty', 'total', 'store_name', 'order_reference', 'city', 'courier', 'tracking_number'];
 
     /** Button payloads the auto-confirmation flow understands (PRD 13.5). */
     public const BUTTON_CONFIRM = 'confirm';

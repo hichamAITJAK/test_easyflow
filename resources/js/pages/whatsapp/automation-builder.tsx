@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { ArrowLeft, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -16,7 +16,6 @@ import {
     newFlow,
     newStep,
     normalizeFlow,
-    recipes,
     removeStep,
     stepProblem,
 } from '@/lib/whatsapp-flow';
@@ -31,6 +30,7 @@ import type {
     WhatsAppAutomation,
     WhatsAppAutomationRun,
     WhatsAppFlow,
+    WhatsAppRecipe,
     WhatsAppTemplate,
     WhatsAppTriggerOption,
 } from '@/types';
@@ -38,6 +38,8 @@ import type {
 type Props = {
     account: WhatsAppAccount;
     automation: WhatsAppAutomation | null;
+    /** The ready-made one a new automation starts from. */
+    recipe: WhatsAppRecipe | null;
     templates: WhatsAppTemplate[];
     sample: Record<string, string>;
     stores: { id: number; name: string }[];
@@ -54,6 +56,7 @@ type Props = {
 export default function AutomationBuilder({
     account,
     automation,
+    recipe,
     templates,
     sample,
     stores,
@@ -63,8 +66,6 @@ export default function AutomationBuilder({
     runs,
 }: Props) {
     const { t } = useTranslation();
-    const { url } = usePage();
-
     const [initial] = useState(() => {
         if (automation) {
             return {
@@ -74,13 +75,10 @@ export default function AutomationBuilder({
             };
         }
 
-        const key = new URLSearchParams(url.split('?')[1]).get('recipe');
-        const recipe = recipes.find((r) => r.key === key);
-
         return {
             name: recipe ? t(recipe.name) : '',
             active: true,
-            flow: recipe ? recipe.build(templates) : newFlow(),
+            flow: recipe ? recipe.flow : newFlow(),
         };
     });
 

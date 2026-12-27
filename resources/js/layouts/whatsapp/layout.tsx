@@ -14,6 +14,7 @@ import { cn, toUrl } from '@/lib/utils';
 import { index as numbersIndex } from '@/routes/whatsapp';
 import { index as automationsIndex } from '@/routes/whatsapp/automations';
 import { index as campaignsIndex } from '@/routes/whatsapp/campaigns';
+import { index as requestsIndex } from '@/routes/whatsapp/requests';
 import { index as templatesIndex } from '@/routes/whatsapp/templates';
 import { index as usageIndex } from '@/routes/whatsapp/usage';
 import type { NavItem, WhatsAppAccount, WhatsAppAccountSummary } from '@/types';
@@ -22,6 +23,7 @@ const tabs: (NavItem & { needsNumber?: boolean })[] = [
     { title: 'Numbers', href: numbersIndex() },
     { title: 'Templates', href: templatesIndex(), needsNumber: true },
     { title: 'Automations', href: automationsIndex(), needsNumber: true },
+    { title: 'Requests', href: requestsIndex(), needsNumber: true },
     { title: 'Campaigns', href: campaignsIndex(), needsNumber: true },
     { title: 'Usage', href: usageIndex(), needsNumber: true },
 ];

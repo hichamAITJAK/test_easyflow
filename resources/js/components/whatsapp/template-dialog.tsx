@@ -28,6 +28,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { TemplatePreview } from '@/components/whatsapp/template-preview';
 import { useTranslation } from '@/hooks/use-translation';
+import { buttonActions } from '@/lib/whatsapp-flow';
 import {
     store as storeTemplate,
     update as updateTemplate,
@@ -49,7 +50,7 @@ type Draft = {
     buttons: WhatsAppTemplateButton[];
 };
 
-const BUTTON_PAYLOADS = ['confirm', 'edit', 'cancel'] as const;
+const BUTTON_PAYLOADS = Object.keys(buttonActions);
 
 const emptyDraft = (): Draft => ({
     name: '',
@@ -475,15 +476,16 @@ function TemplateForm({
                                                 <SelectValue />
                                             </SelectTrigger>
                                             <SelectContent>
-                                                <SelectItem value="confirm">
-                                                    {t('Confirms the order')}
-                                                </SelectItem>
-                                                <SelectItem value="edit">
-                                                    {t('Asks for a change')}
-                                                </SelectItem>
-                                                <SelectItem value="cancel">
-                                                    {t('Cancels the order')}
-                                                </SelectItem>
+                                                {Object.entries(
+                                                    buttonActions,
+                                                ).map(([payload, label]) => (
+                                                    <SelectItem
+                                                        key={payload}
+                                                        value={payload}
+                                                    >
+                                                        {t(label)}
+                                                    </SelectItem>
+                                                ))}
                                                 <SelectItem value="other">
                                                     {t('No action')}
                                                 </SelectItem>

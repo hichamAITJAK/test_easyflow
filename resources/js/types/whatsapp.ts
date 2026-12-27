@@ -74,11 +74,21 @@ export type WhatsAppAutomationTrigger =
     | 'no_answer'
     | 'shipment_created'
     | 'out_for_delivery'
+    | 'delivery_failed'
     | 'delivered'
     | 'returned'
     | 'message_received';
 
-export type WhatsAppKeywordMatch = 'contains' | 'exact' | 'starts';
+/** The last five look at what the message is, not at its words. */
+export type WhatsAppKeywordMatch =
+    | 'contains'
+    | 'exact'
+    | 'starts'
+    | 'media'
+    | 'location'
+    | 'first'
+    | 'closed'
+    | 'any';
 
 export type WhatsAppKeywordTrigger = {
     trigger: 'message_received';
@@ -91,6 +101,39 @@ export type WhatsAppReplyAction = {
     text: string;
     /** Sent instead when the text speaks of an order there is none of. */
     text_without_order: string;
+};
+
+export type WhatsAppReplyButton = { text: string; payload: string };
+
+export type WhatsAppButtonsAction = Omit<WhatsAppReplyAction, 'action'> & {
+    action: 'send_buttons';
+    buttons: WhatsAppReplyButton[];
+};
+
+/** A ready-made automation, wired to the number's own templates. */
+export type WhatsAppRecipe = {
+    key: string;
+    name: string;
+    description: string;
+    /** One of those to switch on first. */
+    starter: boolean;
+    flow: WhatsAppFlow;
+};
+
+/** A customer waiting for a person. */
+export type WhatsAppRequest = {
+    id: number;
+    reason: string;
+    automation_name: string | null;
+    message: string | null;
+    phone: string;
+    whatsapp: string;
+    order_id: number | null;
+    order_reference: string | null;
+    customer_name: string | null;
+    /** The bot stays out of this chat. */
+    paused: boolean;
+    updated_at: string | null;
 };
 
 export type WhatsAppTriggerOption = {
@@ -108,7 +151,11 @@ export type WhatsAppRuleField =
     | 'call_attempts'
     | 'customer_type'
     | 'is_blacklisted'
-    | 'customer_replied';
+    | 'customer_replied'
+    | 'address_complete'
+    | 'delivered_orders'
+    | 'refused_orders'
+    | 'days_without_update';
 
 export type WhatsAppRule = {
     field: WhatsAppRuleField;
@@ -146,6 +193,16 @@ export type WhatsAppFlowNode = { id: string } & (
           data:
               | { action: 'send_template'; template_id: number | null }
               | WhatsAppReplyAction
+              | WhatsAppButtonsAction
+              | { action: 'require_call'; mode: 'first' | 'confirm' }
+              | { action: 'tag_order'; tag: string }
+              | {
+                    action:
+                        | 'alert_team'
+                        | 'stop_bot'
+                        | 'cancel_reasons'
+                        | 'flag_edit';
+                }
               | {
                     action: 'set_status';
                     status: 'confirmed' | 'cancelled' | 'fake';

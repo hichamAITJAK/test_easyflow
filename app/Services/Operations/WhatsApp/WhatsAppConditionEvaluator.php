@@ -2,6 +2,7 @@
 
 namespace App\Services\Operations\WhatsApp;
 
+use App\Enums\OrderDeliveryStatus;
 use App\Models\Order;
 use App\Models\OrderStatusEvent;
 use App\Models\Scopes\BusinessScope;
@@ -60,8 +61,46 @@ class WhatsAppConditionEvaluator
             'customer_type' => $this->isReturning($order) === ($value === 'returning'),
             'is_blacklisted' => (bool) $order->is_blacklist_flagged === ($value === 'yes'),
             'customer_replied' => $this->hasReplied($order) === ($value === 'yes'),
+            'address_complete' => $this->hasFullAddress($order) === ($value === 'yes'),
+            'delivered_orders' => $this->compare($this->pastOrders($order, [OrderDeliveryStatus::DELIVERED]), (float) $value, $rule['op']),
+            'refused_orders' => $this->compare($this->pastOrders($order, [
+                OrderDeliveryStatus::REFUSED, OrderDeliveryStatus::RETURNED_IN_TRANSIT, OrderDeliveryStatus::RETURN_RECEIVED,
+            ]), (float) $value, $rule['op']),
+            'days_without_update' => $this->compare($this->daysWithoutUpdate($order), (float) $value, $rule['op']),
             default => false,
         };
+    }
+
+    /** A city, and more than a neighbourhood's name for the address. */
+    private function hasFullAddress(Order $order): bool
+    {
+        return trim((string) $order->customer_city) !== '' && mb_strlen(trim((string) $order->customer_address)) >= 10;
+    }
+
+    /**
+     * This customer's other orders that ended this way.
+     *
+     * @param  array<int, OrderDeliveryStatus>  $statuses
+     */
+    private function pastOrders(Order $order, array $statuses): int
+    {
+        return Order::withoutGlobalScope(BusinessScope::class)
+            ->where('business_id', $order->business_id)
+            ->where('customer_phone_hash', $order->customer_phone_hash)
+            ->where('is_test', false)
+            ->whereKeyNot($order->id)
+            ->whereIn('delivery_status', $statuses)
+            ->count();
+    }
+
+    /** Whole days since the order last changed status. */
+    private function daysWithoutUpdate(Order $order): int
+    {
+        $last = OrderStatusEvent::withoutGlobalScope(BusinessScope::class)->where('order_id', $order->id)->latest('id')->first()->created_at
+            ?? $order->shipped_at
+            ?? $order->created_at;
+
+        return $last === null ? 0 : (int) floor($last->diffInDays(now(), true));
     }
 
     private function inList(string $actual, mixed $list, string $op): bool

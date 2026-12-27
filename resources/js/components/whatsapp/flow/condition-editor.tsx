@@ -217,6 +217,7 @@ function RuleValue({
     switch (rule.field) {
         case 'customer_type':
         case 'is_blacklisted':
+        case 'address_complete':
         case 'customer_replied': {
             const choices =
                 rule.field === 'customer_type'
@@ -241,12 +242,15 @@ function RuleValue({
 
         case 'total_amount':
         case 'call_attempts':
+        case 'delivered_orders':
+        case 'refused_orders':
+        case 'days_without_update':
             return (
                 <Input
                     type="number"
                     min={0}
-                    max={rule.field === 'call_attempts' ? 50 : undefined}
-                    step={rule.field === 'call_attempts' ? 1 : 'any'}
+                    max={rule.field === 'total_amount' ? undefined : 50}
+                    step={rule.field === 'total_amount' ? 'any' : 1}
                     value={String(rule.value)}
                     onChange={(e) =>
                         onChange(

@@ -262,6 +262,28 @@ class WhatsAppCloudClient
     }
 
     /**
+     * Up to three reply buttons under a free text.
+     *
+     * @param  array<int, array{payload: string, text: string}>  $buttons
+     *
+     * @throws RequestException|ConnectionException
+     */
+    public function sendButtons(string $phoneNumberId, string $to, string $body, array $buttons): string
+    {
+        return $this->sendMessage($phoneNumberId, $to, [
+            'type' => 'interactive',
+            'interactive' => [
+                'type' => 'button',
+                'body' => ['text' => $body],
+                'action' => ['buttons' => array_map(fn (array $button): array => [
+                    'type' => 'reply',
+                    'reply' => ['id' => $button['payload'], 'title' => mb_substr($button['text'], 0, 20)],
+                ], array_slice($buttons, 0, 3))],
+            ],
+        ]);
+    }
+
+    /**
      * Mark an inbound message as read (shows the blue ticks to the customer).
      * Failures are ignored by callers: it is cosmetic.
      *

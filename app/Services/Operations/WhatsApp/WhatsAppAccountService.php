@@ -15,7 +15,7 @@ use Throwable;
  */
 class WhatsAppAccountService
 {
-    public function __construct(private readonly WhatsAppTemplateService $templates) {}
+    public function __construct(private readonly WhatsAppRecipes $recipes) {}
 
     /**
      * Finish Embedded Signup: the browser hands us the one-time code plus
@@ -80,7 +80,7 @@ class WhatsAppAccountService
                 ],
             );
 
-            $this->templates->seedDefaults($account);
+            $this->recipes->install($account);
 
             return $account;
         });

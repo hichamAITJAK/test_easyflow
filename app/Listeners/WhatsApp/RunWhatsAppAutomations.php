@@ -44,6 +44,7 @@ class RunWhatsAppAutomations
     {
         $trigger = match ($event->toStatus) {
             OrderDeliveryStatus::OUT_FOR_DELIVERY => WhatsAppAutomationTrigger::OUT_FOR_DELIVERY,
+            OrderDeliveryStatus::DELIVERY_ATTEMPT_FAILED => WhatsAppAutomationTrigger::DELIVERY_FAILED,
             OrderDeliveryStatus::DELIVERED => WhatsAppAutomationTrigger::DELIVERED,
             OrderDeliveryStatus::REFUSED, OrderDeliveryStatus::RETURNED_IN_TRANSIT => WhatsAppAutomationTrigger::RETURNED,
             default => null,

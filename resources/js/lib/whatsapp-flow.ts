@@ -1,12 +1,10 @@
 import { confirmationStatusLabels } from '@/lib/order-status';
 import type {
     OrderConfirmationStatus,
-    WhatsAppAutomationTrigger,
     WhatsAppFlow,
     WhatsAppFlowBranch,
     WhatsAppFlowNode,
     WhatsAppKeywordMatch,
-    WhatsAppKeywordTrigger,
     WhatsAppRule,
     WhatsAppRuleField,
     WhatsAppTemplate,
@@ -40,7 +38,14 @@ export type StepKind =
     | 'send_text'
     | 'set_status'
     | 'flag_agent'
-    | 'assign_agent';
+    | 'assign_agent'
+    | 'send_buttons'
+    | 'cancel_reasons'
+    | 'flag_edit'
+    | 'require_call'
+    | 'alert_team'
+    | 'tag_order'
+    | 'stop_bot';
 
 export const stepKindLabels: Record<StepKind, string> = {
     condition: 'Condition',
@@ -50,16 +55,37 @@ export const stepKindLabels: Record<StepKind, string> = {
     set_status: 'Change the order status',
     flag_agent: 'Hand over to an agent',
     assign_agent: 'Assign to an agent',
+    send_buttons: 'Reply with buttons',
+    cancel_reasons: 'Ask why they cancel',
+    flag_edit: 'Mark "Edit requested"',
+    require_call: 'Require a call',
+    alert_team: 'Alert the team',
+    tag_order: 'Label the order',
+    stop_bot: 'Stop the bot in this chat',
 };
 
 /** What may follow a trigger. Mirrors WhatsAppFlowValidator::fitTrigger. */
 export function stepKinds(flow: WhatsAppFlow): StepKind[] {
     return answersMessages(flow)
-        ? ['send_text', 'flag_agent', 'assign_agent', 'condition']
+        ? [
+              'send_text',
+              'send_buttons',
+              'cancel_reasons',
+              'flag_agent',
+              'flag_edit',
+              'alert_team',
+              'stop_bot',
+              'assign_agent',
+              'tag_order',
+              'condition',
+          ]
         : [
               'send_template',
               'flag_agent',
+              'require_call',
+              'alert_team',
               'assign_agent',
+              'tag_order',
               'set_status',
               'delay',
               'condition',
@@ -76,6 +102,38 @@ export const matchLabels: Record<WhatsAppKeywordMatch, string> = {
     contains: 'contains',
     exact: 'is exactly',
     starts: 'starts with',
+    media: 'is a photo, a voice note or a file',
+    location: 'is a location',
+    first: 'is the first one, with no open order',
+    closed: 'comes during quiet hours',
+    any: 'is anything else',
+};
+
+/** Matches that need words. Mirrors WhatsAppKeywordMatcher::KINDS. */
+export function matchesWords(match: WhatsAppKeywordMatch): boolean {
+    return ['contains', 'exact', 'starts'].includes(match);
+}
+
+/** What a button does. Mirrors WhatsAppButtonActions::PAYLOADS. */
+export const buttonActions: Record<string, string> = {
+    confirm: 'Confirms the order',
+    edit: 'Asks for a change',
+    cancel: 'Cancels the order',
+    call_later: 'Asks to be called later',
+    available: 'Is available for the delivery',
+    postpone: 'Postpones the delivery',
+    tomorrow: 'Delivery tomorrow',
+    other_day: 'Delivery another day',
+    delivery_cancel: 'No longer wants the parcel',
+    refusal_product: 'Refused because of the product',
+    refusal_price: 'Refused because of the price',
+    refusal_delay: 'Refused because of the delay',
+    problem: 'Reports a problem',
+    rate_good: 'Is satisfied',
+    rate_bad: 'Is not satisfied',
+    products: 'Opens the shop',
+    track: 'Tracks the order',
+    agent: 'Asks for a person',
 };
 
 /** Mirrors App\Services\Operations\WhatsApp\WhatsAppReplyText. */
@@ -86,6 +144,9 @@ export const replyVariables: Record<string, string> = {
     product: 'Product',
     total: 'Total',
     store_name: 'Store',
+    tracking: 'Tracking number',
+    shop_link: 'Shop link',
+    opening_time: 'Opening time',
 };
 
 export function needsOrder(text: string): boolean {
@@ -110,6 +171,26 @@ export const ruleFields: Record<
         label: 'Blacklisted customer',
         ops: ['is'],
         initial: 'no',
+    },
+    address_complete: {
+        label: 'Complete address',
+        ops: ['is'],
+        initial: 'no',
+    },
+    delivered_orders: {
+        label: 'Parcels already received',
+        ops: ['gte', 'lte'],
+        initial: 1,
+    },
+    refused_orders: {
+        label: 'Parcels already refused',
+        ops: ['gte', 'lte'],
+        initial: 1,
+    },
+    days_without_update: {
+        label: 'Days without news of the parcel',
+        ops: ['gte', 'lte'],
+        initial: 3,
     },
     customer_city: { label: 'City', ops: ['in', 'not_in'], initial: [] },
     total_amount: { label: 'Order total', ops: ['gte', 'lte'], initial: '' },
@@ -192,8 +273,31 @@ export function newStep(kind: StepKind): WhatsAppFlowNode {
                 type: 'action',
                 data: { action: 'assign_agent', agent_id: null },
             };
-        case 'flag_agent':
-            return { id, type: 'action', data: { action: 'flag_agent' } };
+        case 'send_buttons':
+            return {
+                id,
+                type: 'action',
+                data: {
+                    action: 'send_buttons',
+                    text: '',
+                    text_without_order: '',
+                    buttons: [{ text: '', payload: 'agent' }],
+                },
+            };
+        case 'require_call':
+            return {
+                id,
+                type: 'action',
+                data: { action: 'require_call', mode: 'confirm' },
+            };
+        case 'tag_order':
+            return {
+                id,
+                type: 'action',
+                data: { action: 'tag_order', tag: '' },
+            };
+        default:
+            return { id, type: 'action', data: { action: kind } };
     }
 }
 
@@ -410,14 +514,18 @@ export function stepProblem(
     const kind = node.type === 'action' ? node.data.action : node.type;
 
     if (kind !== 'trigger' && !stepKinds(flow).includes(kind)) {
-        return kind === 'send_text'
+        return !answersMessages(flow) &&
+            (kind === 'send_text' || kind === 'send_buttons')
             ? 'Only possible when a message starts the flow. Send a template instead.'
-            : 'Not possible when a message starts the flow. Remove this step.';
+            : !answersMessages(flow)
+              ? 'Only possible when a message starts the flow. Remove this step.'
+              : 'Not possible when a message starts the flow. Remove this step.';
     }
 
     switch (node.type) {
         case 'trigger':
             return node.data.trigger === 'message_received' &&
+                matchesWords(node.data.match) &&
                 node.data.keywords.length === 0
                 ? 'Add at least one word.'
                 : null;
@@ -440,6 +548,27 @@ export function stepProblem(
 
             if (node.data.action === 'send_text') {
                 return node.data.text.trim() ? null : 'Write the reply.';
+            }
+
+            if (node.data.action === 'send_buttons') {
+                const { text, buttons } = node.data;
+
+                if (!text.trim()) {
+                    return 'Write the reply.';
+                }
+
+                return buttons.length > 0 &&
+                    buttons.every((b) => b.text.trim()) &&
+                    new Set(buttons.map((b) => b.text.trim())).size ===
+                        buttons.length &&
+                    new Set(buttons.map((b) => b.payload)).size ===
+                        buttons.length
+                    ? null
+                    : 'Add 1 to 3 buttons, each with its own text and action.';
+            }
+
+            if (node.data.action === 'tag_order') {
+                return node.data.tag.trim() ? null : 'Write a label.';
             }
 
             if (node.data.action === 'assign_agent') {
@@ -489,6 +618,8 @@ const isTexts: Record<string, string> = {
     'customer_type:returning': 'Returning customer',
     'is_blacklisted:yes': 'Blacklisted customer',
     'is_blacklisted:no': 'Customer is not blacklisted',
+    'address_complete:yes': 'The address is complete',
+    'address_complete:no': 'The address is incomplete',
 };
 
 function ruleText(rule: WhatsAppRule, ctx: FlowContext, t: Translate): string {
@@ -535,6 +666,10 @@ export function stepText(
     switch (node.type) {
         case 'trigger':
             if (node.data.trigger === 'message_received') {
+                if (!matchesWords(node.data.match)) {
+                    return `${t('Message')} ${t(matchLabels[node.data.match])}`;
+                }
+
                 return `${t('Message')} ${t(matchLabels[node.data.match])} ${
                     node.data.keywords.map((word) => `"${word}"`).join(', ') ||
                     '…'
@@ -578,6 +713,24 @@ export function stepText(
                         : t('No template chosen');
                 case 'send_text':
                     return data.text.trim() || t('No text yet');
+                case 'send_buttons':
+                    return data.text.trim()
+                        ? `${data.text.trim()} [${data.buttons.map((b) => b.text).join(' | ')}]`
+                        : t('No text yet');
+                case 'require_call':
+                    return data.mode === 'first'
+                        ? t('Before any confirmation request')
+                        : t('Even after a tap on Confirm');
+                case 'tag_order':
+                    return data.tag ? t(data.tag) : '…';
+                case 'alert_team':
+                    return t('Shown in Requests');
+                case 'stop_bot':
+                    return t('Until an agent marks it as done');
+                case 'cancel_reasons':
+                    return t('With a list of reasons');
+                case 'flag_edit':
+                    return t('Moves to the top of the queue');
                 case 'set_status':
                     return t(confirmationStatusLabels[data.status]);
                 case 'flag_agent':
@@ -610,7 +763,9 @@ export function flowSentence(
     while (node) {
         const current: WhatsAppFlowNode = node;
         const words =
-            current.type === 'action' && current.data.action === 'send_text'
+            current.type === 'action' &&
+            (current.data.action === 'send_text' ||
+                current.data.action === 'send_buttons')
                 ? short(stepText(current, ctx, t))
                 : stepText(current, ctx, t);
         const text =
@@ -619,8 +774,15 @@ export function flowSentence(
                 : words;
 
         parts.push(
-            current.type === 'action' && current.data.action === 'flag_agent'
-                ? t('Hand over to an agent').toLowerCase()
+            current.type === 'action' &&
+                [
+                    'flag_agent',
+                    'flag_edit',
+                    'alert_team',
+                    'stop_bot',
+                    'cancel_reasons',
+                ].includes(current.data.action)
+                ? t(stepTitle(current)).toLowerCase()
                 : current.type === 'trigger'
                   ? text
                   : `${t(stepTitle(current)).toLowerCase()} ${text}`,
@@ -703,6 +865,7 @@ export function flowCategory(flow: WhatsAppFlow): FlowCategory {
             return 'message';
         case 'shipment_created':
         case 'out_for_delivery':
+        case 'delivery_failed':
         case 'delivered':
         case 'returned':
             return 'shipping';
@@ -724,259 +887,3 @@ export function recipeState(
         ? 'unapproved'
         : 'ready';
 }
-
-export type Recipe = {
-    key: string;
-    name: string;
-    description: string;
-    build: (templates: WhatsAppTemplate[]) => WhatsAppFlow;
-};
-
-/** Trigger, then each step after the previous one ("yes" of a condition). */
-function chain(
-    trigger:
-        | Exclude<WhatsAppAutomationTrigger, 'message_received'>
-        | WhatsAppKeywordTrigger,
-    steps: WhatsAppFlowNode[],
-): WhatsAppFlow {
-    const start = newFlow();
-    start.nodes = [
-        {
-            id: 'trigger',
-            type: 'trigger',
-            data: typeof trigger === 'string' ? { trigger } : trigger,
-        },
-    ];
-
-    let previous: WhatsAppFlowNode = start.nodes[0];
-
-    return steps.reduce((flow, built, i) => {
-        // Not random: the server renders this same flow.
-        const step = { ...built, id: `step-${i + 1}` };
-        const next = insertStep(
-            flow,
-            previous.id,
-            previous.type === 'condition' ? 'true' : null,
-            step,
-        );
-        previous = step;
-
-        return next;
-    }, start);
-}
-
-function send(templates: WhatsAppTemplate[], name: string): WhatsAppFlowNode {
-    const matches = templates.filter((tpl) => tpl.name === name);
-    const best = matches.find((tpl) => tpl.status === 'approved') ?? matches[0];
-
-    return {
-        id: newId(),
-        type: 'action',
-        data: { action: 'send_template', template_id: best?.id ?? null },
-    };
-}
-
-const wait = (
-    amount: number,
-    unit: 'minutes' | 'hours' | 'days',
-): WhatsAppFlowNode => ({
-    id: newId(),
-    type: 'delay',
-    data: { mode: 'delay', amount, unit },
-});
-
-const when = (rule: WhatsAppRule): WhatsAppFlowNode => ({
-    id: newId(),
-    type: 'condition',
-    data: { groups: [[rule]] },
-});
-
-const noReply = () =>
-    when({ field: 'customer_replied', op: 'is', value: 'no' });
-
-const wrote = (keywords: string[]): WhatsAppKeywordTrigger => ({
-    trigger: 'message_received',
-    match: 'contains',
-    keywords,
-});
-
-const reply = (text: string, withoutOrder = ''): WhatsAppFlowNode => ({
-    id: newId(),
-    type: 'action',
-    data: { action: 'send_text', text, text_without_order: withoutOrder },
-});
-
-export const recipes: Recipe[] = [
-    {
-        key: 'where-is-order',
-        name: 'Answer "where is my order?"',
-        description:
-            'When a customer asks, reply with the delivery status of their order.',
-        build: () =>
-            chain(
-                wrote([
-                    'où est ma commande',
-                    'où en est ma commande',
-                    'fin wslat',
-                    'suivi',
-                    'فين وصلات',
-                    'فين الطلبية',
-                ]),
-                [
-                    reply(
-                        'Bonjour {{customer_name}}, votre commande {{order_reference}} : {{delivery_status}}.',
-                        'Bonjour, nous ne trouvons pas de commande avec ce numéro. Avec quel numéro avez-vous commandé ?',
-                    ),
-                ],
-            ),
-    },
-    {
-        key: 'price',
-        name: 'Answer price questions',
-        description: 'You write the reply; the usual words are ready.',
-        build: () =>
-            chain(
-                wrote([
-                    'prix',
-                    'combien',
-                    'ch7al',
-                    'chhal',
-                    'taman',
-                    'بشحال',
-                    'ثمن',
-                ]),
-                [reply('')],
-            ),
-    },
-    {
-        key: 'reminder',
-        name: 'Remind customers who did not reply',
-        description:
-            'Ask again after 3 hours if the order is still open and nobody replied.',
-        build: (templates) =>
-            chain('order_created', [
-                wait(3, 'hours'),
-                noReply(),
-                send(templates, 'order_confirmation'),
-            ]),
-    },
-    {
-        key: 'handover',
-        name: 'Hand silent orders to an agent',
-        description:
-            'After 2 hours without a reply, the order moves to the top of the queue.',
-        build: () =>
-            chain('order_created', [
-                wait(2, 'hours'),
-                noReply(),
-                newStep('flag_agent'),
-            ]),
-    },
-    {
-        key: 'missed-calls',
-        name: 'Write after 3 unanswered calls',
-        description:
-            'When calling does not work, let the customer confirm on WhatsApp.',
-        build: (templates) =>
-            chain('no_answer', [
-                when({ field: 'call_attempts', op: 'gte', value: 3 }),
-                send(templates, 'order_confirmation'),
-            ]),
-    },
-    {
-        key: 'evening',
-        name: 'Write in the evening after a missed call',
-        description:
-            'Some customers only answer after work: send the confirmation at 19:00 if they have not replied.',
-        build: (templates) =>
-            chain('no_answer', [
-                {
-                    id: newId(),
-                    type: 'delay',
-                    data: { mode: 'at_time', time: '19:00' },
-                },
-                noReply(),
-                send(templates, 'order_confirmation'),
-            ]),
-    },
-    {
-        key: 'big-order',
-        name: 'Call big orders first',
-        description:
-            'Orders of 1000 DH or more go to the top of the queue. Change the amount to suit you.',
-        build: () =>
-            chain('order_created', [
-                when({ field: 'total_amount', op: 'gte', value: 1000 }),
-                newStep('flag_agent'),
-            ]),
-    },
-    {
-        key: 'blacklisted',
-        name: 'Check blacklisted customers',
-        description:
-            'An order from a blacklisted customer goes to an agent before anything else.',
-        build: () =>
-            chain('order_created', [
-                when({ field: 'is_blacklisted', op: 'is', value: 'yes' }),
-                newStep('flag_agent'),
-            ]),
-    },
-    {
-        key: 'change-request',
-        name: 'Hand change requests to an agent',
-        description:
-            'A customer who wants to change the address or the size gets a reply, and an agent calls.',
-        build: () =>
-            chain(
-                wrote([
-                    'changer',
-                    'modifier',
-                    'bghit nbdel',
-                    'nbdel',
-                    'بغيت نبدل',
-                    'تغيير',
-                ]),
-                [
-                    when({
-                        field: 'confirmation_status',
-                        op: 'in',
-                        value: [
-                            'new',
-                            'assigned',
-                            'callback',
-                            'voicemail',
-                            'no_answer',
-                            'busy',
-                            'whatsapp_sent',
-                        ],
-                    }),
-                    newStep('flag_agent'),
-                    reply(
-                        'Bien reçu {{customer_name}}. Un conseiller vous appellera pour modifier votre commande.',
-                    ),
-                ],
-            ),
-    },
-    {
-        key: 'out-for-delivery',
-        name: 'Announce the delivery',
-        description:
-            'Tell the customer the parcel is on its way today: fewer missed deliveries.',
-        build: (templates) =>
-            chain('out_for_delivery', [send(templates, 'out_for_delivery')]),
-    },
-    {
-        key: 'thank-you',
-        name: 'Say thank you the next morning',
-        description: 'After the delivery, wait until 10:00 and thank them.',
-        build: (templates) =>
-            chain('delivered', [
-                {
-                    id: newId(),
-                    type: 'delay',
-                    data: { mode: 'at_time', time: '10:00' },
-                },
-                send(templates, 'thank_you_delivered'),
-            ]),
-    },
-];

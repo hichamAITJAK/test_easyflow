@@ -6,6 +6,7 @@ use App\Enums\OrderCancelReason;
 use App\Enums\OrderConfirmationStatus;
 use App\Enums\UserRole;
 use App\Enums\WhatsAppAutomationTrigger;
+use App\Enums\WhatsAppTemplateCategory;
 use App\Models\Order;
 use App\Models\Scopes\BusinessScope;
 use App\Models\User;
@@ -44,6 +45,8 @@ class WhatsAppFlowWalker
         private readonly OrderService $orders,
         private readonly WhatsAppReplyText $replies,
         private readonly WhatsAppOptoutService $optouts,
+        private readonly WhatsAppAlertService $alerts,
+        private readonly WhatsAppCancelReasons $cancelReasons,
     ) {}
 
     public function start(WhatsAppAutomation $automation, Order $order): void
@@ -220,8 +223,14 @@ class WhatsAppFlowWalker
         $id = (string) $node['id'];
         $data = $node['data'];
 
-        if (($data['action'] ?? null) === 'send_text') {
+        if (in_array($data['action'] ?? null, ['send_text', 'send_buttons'], true)) {
             $this->reply($run, $automation, $order, $id, $data, $message);
+
+            return true;
+        }
+
+        if (in_array($data['action'] ?? null, ['alert_team', 'stop_bot'], true)) {
+            $this->alert($run, $automation, $order, $id, $data['action'], $message);
 
             return true;
         }
@@ -247,6 +256,33 @@ class WhatsAppFlowWalker
                 } else {
                     $run->record($id, 'flag_agent', 'skipped', 'already_handled');
                 }
+                break;
+
+            case 'flag_edit':
+                if ($this->awaiting($order)) {
+                    $order->forceFill(['whatsapp_edit_requested' => true])->save();
+                    $run->record($id, 'flag_edit', 'done');
+                } else {
+                    $run->record($id, 'flag_edit', 'skipped', 'already_handled');
+                }
+                break;
+
+            case 'require_call':
+                if ($this->awaiting($order)) {
+                    $order->forceFill(['whatsapp_agent_requested' => true, 'whatsapp_call_required' => $data['mode'] ?? 'confirm'])->save();
+                    $run->record($id, 'require_call', 'done');
+                } else {
+                    $run->record($id, 'require_call', 'skipped', 'already_handled');
+                }
+                break;
+
+            case 'tag_order':
+                $order->addWhatsAppTag((string) ($data['tag'] ?? ''));
+                $run->record($id, 'tag_order', 'done', (string) ($data['tag'] ?? ''));
+                break;
+
+            case 'cancel_reasons':
+                $this->askWhy($run, $automation, $order, $id, $message);
                 break;
 
             case 'assign_agent':
@@ -286,7 +322,7 @@ class WhatsAppFlowWalker
         };
 
         if ($account === null || $message === null || $problem !== null) {
-            $run->record($nodeId, 'send_text', 'skipped', $problem ?? 'number_inactive');
+            $run->record($nodeId, (string) $data['action'], 'skipped', $problem ?? 'number_inactive');
 
             return;
         }
@@ -294,18 +330,73 @@ class WhatsAppFlowWalker
         $text = $this->replies->for((string) ($data['text'] ?? ''), $data['text_without_order'] ?? null, $order, $account);
 
         if ($text === null) {
-            $run->record($nodeId, 'send_text', 'skipped', 'no_order');
+            $run->record($nodeId, (string) $data['action'], 'skipped', 'no_order');
 
             return;
         }
 
-        $failed = $this->messenger->sendText($account, $order, $message->customer_phone, $text, $automation->id)->status->value === 'failed';
+        $buttons = $data['buttons'] ?? [];
+        $sent = $buttons === []
+            ? $this->messenger->sendText($account, $order, $message->customer_phone, $text, $automation->id)
+            : $this->messenger->sendButtons($account, $order, $message->customer_phone, $text, $buttons, $automation->id);
+        $failed = $sent->status->value === 'failed';
 
         if (! $failed) {
             $automation->increment('sent_count');
         }
 
-        $run->record($nodeId, 'send_text', $failed ? 'failed' : 'sent');
+        $run->record($nodeId, (string) $data['action'], $failed ? 'failed' : 'sent');
+    }
+
+    /** Bring a person in; `stop_bot` also keeps the bot quiet meanwhile. */
+    private function alert(WhatsAppAutomationRun $run, WhatsAppAutomation $automation, ?Order $order, string $nodeId, string $action, ?WhatsAppMessage $message): void
+    {
+        $account = WhatsAppAccount::withoutGlobalScopes()->find($automation->whatsapp_account_id);
+        $phone = $message->customer_phone ?? trim((string) $order?->customer_phone);
+
+        if ($account === null || $phone === '') {
+            $run->record($nodeId, $action, 'skipped', $account === null ? 'number_inactive' : 'no_phone');
+
+            return;
+        }
+
+        $this->alerts->raise(
+            $account,
+            $order,
+            $phone,
+            $action === 'stop_bot' ? 'agent' : ($automation->recipe === 'delivery_delayed' ? 'delivery_delayed' : 'automation'),
+            $message?->body,
+            $action === 'stop_bot' ? null : $automation->name,
+            $action === 'stop_bot',
+        );
+        $run->record($nodeId, $action, 'done');
+    }
+
+    private function askWhy(WhatsAppAutomationRun $run, WhatsAppAutomation $automation, Order $order, string $nodeId, ?WhatsAppMessage $message): void
+    {
+        $account = WhatsAppAccount::withoutGlobalScopes()->find($automation->whatsapp_account_id);
+
+        $problem = match (true) {
+            $message === null => 'no_message',
+            ! $account?->isActive() => 'number_inactive',
+            ! $this->awaiting($order) => 'already_handled',
+            default => null,
+        };
+
+        if ($message === null || $account === null || $problem !== null) {
+            $run->record($nodeId, 'cancel_reasons', 'skipped', $problem ?? 'number_inactive');
+
+            return;
+        }
+
+        $language = preg_match('/\p{Arabic}/u', (string) $message->body) === 1 ? 'ar' : 'fr';
+        $failed = $this->cancelReasons->ask($account, $order, $message->customer_phone, $language, $automation->id)->status->value === 'failed';
+
+        if (! $failed) {
+            $automation->increment('sent_count');
+        }
+
+        $run->record($nodeId, 'cancel_reasons', $failed ? 'failed' : 'sent');
     }
 
     private function send(WhatsAppAutomationRun $run, WhatsAppAutomation $automation, Order $order, string $nodeId, int $templateId): bool
@@ -319,6 +410,9 @@ class WhatsAppFlowWalker
             ! $account?->isActive() => 'number_inactive',
             ! $template?->isApproved() => 'template_not_approved',
             trim((string) $order->customer_phone) === '' => 'no_phone',
+            $template->category === WhatsAppTemplateCategory::MARKETING
+                && $this->optouts->has($automation->business_id, WhatsAppOptoutService::hash((string) $order->customer_phone)) => 'opted_out',
+            $template->hasConfirmationButtons() && $order->whatsapp_call_required === 'first' => 'call_first',
             default => null,
         };
 
@@ -334,6 +428,15 @@ class WhatsAppFlowWalker
             $this->wait($run, $nodeId, $nodeId, $until, 'quiet_hours');
 
             return false;
+        }
+
+        // Right after the order is created, only one request to confirm goes out.
+        if ($automation->trigger === WhatsAppAutomationTrigger::ORDER_CREATED
+            && $template->hasConfirmationButtons()
+            && ! WhatsAppMessenger::claimConfirmation($order)) {
+            $run->record($nodeId, 'send_template', 'skipped', 'already_asked');
+
+            return true;
         }
 
         $message = $this->messenger->sendTemplate($account, $template, $order, $automation->id);

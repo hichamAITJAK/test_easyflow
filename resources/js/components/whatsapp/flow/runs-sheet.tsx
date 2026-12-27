@@ -1,6 +1,7 @@
-import { Link, router } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { History } from 'lucide-react';
 import { useState } from 'react';
+import { OrderLink } from '@/components/orders/order-link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -21,7 +22,6 @@ import { useTranslation } from '@/hooks/use-translation';
 import { formatDateTime } from '@/lib/format';
 import { confirmationStatusLabels } from '@/lib/order-status';
 import type { Translate } from '@/lib/whatsapp-flow';
-import { show as showOrder } from '@/routes/orders';
 import type {
     OrderConfirmationStatus,
     WhatsAppAutomationRun,
@@ -49,6 +49,8 @@ const reasons: Record<string, string> = {
     no_message: 'there is no message to answer',
     opted_out: 'the customer unsubscribed',
     no_phone: 'the order has no phone number',
+    call_first: 'an agent must call first',
+    already_asked: 'a confirmation request was just sent',
 };
 
 function stepLine(
@@ -69,9 +71,9 @@ function stepLine(
     switch (step.type) {
         case 'trigger':
             if (step.result === 'message_received') {
-                return t('The customer wrote ":word"', {
-                    word: step.detail ?? '',
-                });
+                return step.detail
+                    ? t('The customer wrote ":word"', { word: step.detail })
+                    : t('The customer wrote');
             }
 
             return t(
@@ -94,6 +96,8 @@ function stepLine(
                 ? t('Sent :name', { name: step.detail ?? '' })
                 : t('Could not send :name', { name: step.detail ?? '' });
         case 'send_text':
+        case 'send_buttons':
+        case 'cancel_reasons':
             return step.result === 'sent'
                 ? t('Reply sent')
                 : t('Could not send the reply');
@@ -105,10 +109,18 @@ function stepLine(
                     ],
                 ),
             });
+        case 'flag_edit':
+        case 'require_call':
         case 'flag_agent':
             return t('Handed over to an agent');
         case 'assign_agent':
             return t('Assigned to :name', { name: step.detail ?? '' });
+        case 'alert_team':
+            return t('Team alerted');
+        case 'stop_bot':
+            return t('Bot stopped for this customer');
+        case 'tag_order':
+            return t('Labelled ":tag"', { tag: t(step.detail ?? '') });
         default:
             return t('Something went wrong here');
     }
@@ -171,13 +183,10 @@ export function RunsSheet({
                                                 {t('Customer without an order')}
                                             </span>
                                         ) : (
-                                            <Link
-                                                href={showOrder(run.order_id)}
-                                                className="text-sm font-medium hover:underline"
-                                            >
+                                            <OrderLink orderId={run.order_id}>
                                                 {run.order_reference ??
                                                     `#${run.order_id}`}
-                                            </Link>
+                                            </OrderLink>
                                         )}
                                         <Badge
                                             variant={

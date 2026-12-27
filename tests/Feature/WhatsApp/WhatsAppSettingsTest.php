@@ -55,8 +55,9 @@ test('linking a number stores the token, subscribes, registers and seeds templat
         ->and($account->access_token)->toBe('biz-token')
         ->and($account->messaging_tier)->toBe('TIER_250')
         ->and($account->dailyConversationLimit())->toBe(250)
-        ->and($account->templates()->withoutGlobalScopes()->count())->toBe(3)
-        ->and($account->templates()->withoutGlobalScopes()->where('status', 'draft')->count())->toBe(3);
+        ->and($account->templates()->withoutGlobalScopes()->count())->toBe(15)
+        ->and($account->templates()->withoutGlobalScopes()->where('status', 'draft')->count())->toBe(15)
+        ->and(WhatsAppAutomation::withoutGlobalScopes()->where('whatsapp_account_id', $account->id)->where('is_active', false)->count())->toBe(32);
 
     expect($account->getAttributes()['access_token'])->not->toBe('biz-token');
 });

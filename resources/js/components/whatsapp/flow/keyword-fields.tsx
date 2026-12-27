@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/select';
 import { CommaListInput } from '@/components/whatsapp/flow/comma-list-input';
 import { useTranslation } from '@/hooks/use-translation';
-import { matchLabels } from '@/lib/whatsapp-flow';
+import { matchesWords, matchLabels } from '@/lib/whatsapp-flow';
 import type { WhatsAppKeywordMatch, WhatsAppKeywordTrigger } from '@/types';
 
 /** Which words in a customer's message start the flow. */
@@ -47,34 +47,34 @@ export function KeywordFields({
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                        {(['contains', 'exact', 'starts'] as const).map(
-                            (match) => (
-                                <SelectItem key={match} value={match}>
-                                    {t(matchLabels[match])}
-                                </SelectItem>
-                            ),
-                        )}
+                        {Object.entries(matchLabels).map(([match, label]) => (
+                            <SelectItem key={match} value={match}>
+                                {t(label)}
+                            </SelectItem>
+                        ))}
                     </SelectContent>
                 </Select>
             </Field>
-            <Field data-invalid={Boolean(problem) || undefined}>
-                <FieldLabel htmlFor="keywords">
-                    {t('One of these words')}
-                </FieldLabel>
-                <CommaListInput
-                    id="keywords"
-                    value={data.keywords}
-                    onChange={(keywords) => onChange({ ...data, keywords })}
-                    placeholder="prix, ch7al, بشحال"
-                    aria-invalid={Boolean(problem) || undefined}
-                />
-                <FieldDescription>
-                    {t(
-                        'Separate them with commas and add each spelling your customers use. Capitals and accents do not matter.',
-                    )}
-                </FieldDescription>
-                <FieldError errors={[{ message: problem }]} />
-            </Field>
+            {matchesWords(data.match) && (
+                <Field data-invalid={Boolean(problem) || undefined}>
+                    <FieldLabel htmlFor="keywords">
+                        {t('One of these words')}
+                    </FieldLabel>
+                    <CommaListInput
+                        id="keywords"
+                        value={data.keywords}
+                        onChange={(keywords) => onChange({ ...data, keywords })}
+                        placeholder="prix, ch7al, بشحال"
+                        aria-invalid={Boolean(problem) || undefined}
+                    />
+                    <FieldDescription>
+                        {t(
+                            'Separate them with commas and add each spelling your customers use. Capitals and accents do not matter.',
+                        )}
+                    </FieldDescription>
+                    <FieldError errors={[{ message: problem }]} />
+                </Field>
+            )}
             <p className="text-sm text-muted-foreground">
                 {t(
                     'Only one automation answers a message, and the same customer gets this answer once an hour at most. STOP always unsubscribes first.',

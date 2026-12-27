@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property int $business_id
  * @property int $whatsapp_account_id
  * @property string $name
+ * @property string|null $recipe
  * @property WhatsAppAutomationTrigger $trigger
  * @property array{nodes: array<int, array<string, mixed>>, edges: array<int, array<string, mixed>>} $flow
  * @property bool $is_active
@@ -27,7 +28,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['business_id', 'whatsapp_account_id', 'name', 'trigger', 'flow', 'is_active', 'sent_count'])]
+#[Fillable(['business_id', 'whatsapp_account_id', 'name', 'recipe', 'trigger', 'flow', 'is_active', 'sent_count'])]
 #[ScopedBy([BusinessScope::class])]
 class WhatsAppAutomation extends Model
 {
@@ -117,6 +118,20 @@ class WhatsAppAutomation extends Model
         }
 
         return null;
+    }
+
+    /** Whether the flow asks how many orders the customer already received. */
+    public function isForReturningCustomers(): bool
+    {
+        foreach ($this->flow['nodes'] ?? [] as $node) {
+            foreach ($node['data']['groups'] ?? [] as $group) {
+                if (in_array('delivered_orders', array_column($group, 'field'), true)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

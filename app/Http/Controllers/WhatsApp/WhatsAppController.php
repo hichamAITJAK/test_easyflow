@@ -17,6 +17,8 @@ use App\Models\WhatsAppAutomationRun;
 use App\Models\WhatsAppCampaign;
 use App\Models\WhatsAppTemplate;
 use App\Services\Operations\WhatsApp\WhatsAppAccountService;
+use App\Services\Operations\WhatsApp\WhatsAppButtonActions;
+use App\Services\Operations\WhatsApp\WhatsAppRecipes;
 use App\Services\Operations\WhatsApp\WhatsAppTemplateService;
 use App\Services\Operations\WhatsApp\WhatsAppUsage;
 use Illuminate\Http\RedirectResponse;
@@ -38,6 +40,7 @@ class WhatsAppController extends Controller
     public function __construct(
         private readonly WhatsAppAccountService $accounts,
         private readonly WhatsAppUsage $usage,
+        private readonly WhatsAppRecipes $recipes,
     ) {}
 
     /**
@@ -160,6 +163,8 @@ class WhatsAppController extends Controller
             'account' => $this->accountPayload($account),
             'accounts' => $this->switcher($request),
             'templates' => $this->templatesFor($account),
+            'recipes' => $this->recipes->for($account),
+            'installed' => (object) WhatsAppAutomation::where('whatsapp_account_id', $account->id)->whereNotNull('recipe')->pluck('id', 'recipe')->all(),
         ]) : to_route('whatsapp.index');
     }
 
@@ -167,7 +172,11 @@ class WhatsAppController extends Controller
     {
         $account = $this->account($request);
 
-        return $account ? $this->builder($account, null) : to_route('whatsapp.index');
+        if ($account === null) {
+            return to_route('whatsapp.index');
+        }
+
+        return $this->builder($account, null, collect($this->recipes->for($account))->firstWhere('key', $request->string('recipe')->toString()));
     }
 
     public function editAutomation(Request $request, WhatsAppAutomation $automation): Response
@@ -179,14 +188,23 @@ class WhatsAppController extends Controller
 
     /**
      * The canvas (PRD 13.6), with everything its steps can pick from.
+     *
+     * @param  array<string, mixed>|null  $recipe  the ready-made one to start from
      */
-    private function builder(WhatsAppAccount $account, ?WhatsAppAutomation $automation): Response
+    private function builder(WhatsAppAccount $account, ?WhatsAppAutomation $automation, ?array $recipe = null): Response
     {
         return Inertia::render('whatsapp/automation-builder', [
             'account' => $this->accountPayload($account),
             'automation' => $automation ? $this->automationPayload($automation) : null,
             'templates' => $this->templatesFor($account),
-            'sample' => [...WhatsAppTemplateService::SAMPLE, 'delivery_status' => 'en cours de livraison'],
+            'recipe' => $recipe,
+            'sample' => [
+                ...WhatsAppTemplateService::SAMPLE,
+                'delivery_status' => 'en cours de livraison',
+                'tracking' => 'Numéro de suivi : OZ123456789',
+                'shop_link' => WhatsAppButtonActions::shopUrl($account, null) ?? '',
+                'opening_time' => $account->quiet_end ?? '09:00',
+            ],
             ...$this->flowOptions($account->business_id),
             'runs' => fn () => $automation ? $this->runsFor($automation) : [],
         ]);

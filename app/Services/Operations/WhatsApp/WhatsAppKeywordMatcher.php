@@ -13,10 +13,13 @@ use App\Models\WhatsAppAutomation;
  */
 class WhatsAppKeywordMatcher
 {
-    public const MODES = ['contains', 'exact', 'starts'];
+    public const MODES = ['contains', 'exact', 'starts', ...self::KINDS];
+
+    /** Started by what the message is, not by its words. */
+    public const KINDS = ['media', 'location', 'first', 'closed', 'any'];
 
     /** The narrower the rule, the better the match. */
-    private const RANK = ['exact' => 3, 'starts' => 2, 'contains' => 1];
+    private const RANK = ['exact' => 9, 'starts' => 8, 'contains' => 7, 'media' => 6, 'location' => 5, 'first' => 3, 'closed' => 2, 'any' => 1];
 
     /** "و", "ب", "ال"... are written attached to the word that follows. */
     private const ARABIC_PREFIX = '(?:[وف]?(?:ال|بال|لل|[بلك])?)';
@@ -25,9 +28,10 @@ class WhatsAppKeywordMatcher
      * One automation at most: the narrowest rule wins, then the longest
      * keyword, then the oldest automation.
      *
+     * @param  array<int, string>  $kinds  those of KINDS this message is
      * @return array{automation: WhatsAppAutomation, keyword: string}|null
      */
-    public function find(WhatsAppAccount $account, string $text): ?array
+    public function find(WhatsAppAccount $account, string $text, array $kinds = []): ?array
     {
         $best = null;
         $bestScore = [0, 0];
@@ -43,6 +47,11 @@ class WhatsAppKeywordMatcher
         foreach ($automations as $automation) {
             $rule = $automation->node((string) $automation->triggerNodeId())['data'] ?? [];
             $mode = (string) ($rule['match'] ?? '');
+
+            if (in_array($mode, $kinds, true) && [self::RANK[$mode], 0] > $bestScore) {
+                $best = ['automation' => $automation, 'keyword' => ''];
+                $bestScore = [self::RANK[$mode], 0];
+            }
 
             foreach ($rule['keywords'] ?? [] as $keyword) {
                 $score = [self::RANK[$mode] ?? 0, mb_strlen(self::normalize((string) $keyword))];

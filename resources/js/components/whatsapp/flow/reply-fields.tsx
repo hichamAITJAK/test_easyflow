@@ -9,19 +9,21 @@ import { Textarea } from '@/components/ui/textarea';
 import { TemplatePreview } from '@/components/whatsapp/template-preview';
 import { useTranslation } from '@/hooks/use-translation';
 import { needsOrder, replyVariables } from '@/lib/whatsapp-flow';
-import type { WhatsAppReplyAction } from '@/types';
+import type { WhatsAppButtonsAction, WhatsAppReplyAction } from '@/types';
 
 /** The free text a customer gets back, with what it can say about them. */
-export function ReplyFields({
+export function ReplyFields<
+    T extends WhatsAppReplyAction | WhatsAppButtonsAction,
+>({
     data,
     sample,
     problem,
     onChange,
 }: {
-    data: WhatsAppReplyAction;
+    data: T;
     sample: Record<string, string>;
     problem?: string;
-    onChange: (data: WhatsAppReplyAction) => void;
+    onChange: (data: T) => void;
 }) {
     const { t } = useTranslation();
 
@@ -103,6 +105,14 @@ export function ReplyFields({
 
             <TemplatePreview
                 body={data.text}
+                buttons={
+                    data.action === 'send_buttons'
+                        ? data.buttons.map((b) => ({
+                              type: 'quick_reply' as const,
+                              ...b,
+                          }))
+                        : undefined
+                }
                 values={sample}
                 rtl={/^\P{L}*\p{Script=Arabic}/u.test(data.text)}
             />

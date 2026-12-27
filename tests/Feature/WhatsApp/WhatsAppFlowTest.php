@@ -243,7 +243,7 @@ test('the canvas saves, reopens and updates a flow', function () {
     $flow['nodes'][0]['data']['junk'] = 'x';
 
     $this->actingAs($user)->get(route('whatsapp.automations.create'))
-        ->assertInertia(fn ($page) => $page->component('whatsapp/automation-builder')->where('automation', null)->has('triggers', 10));
+        ->assertInertia(fn ($page) => $page->component('whatsapp/automation-builder')->where('automation', null)->has('triggers', 11));
 
     $this->post(route('whatsapp.automations.flow.store'), ['name' => 'Rappel', 'is_active' => true, 'whatsapp_account_id' => $account->id, 'flow' => $flow])
         ->assertSessionHasNoErrors()

@@ -50,6 +50,10 @@ class SendWhatsAppTemplateJob implements ShouldQueue
             return;
         }
 
+        if ($order->whatsapp_call_required === 'first' || ! WhatsAppMessenger::claimConfirmation($order)) {
+            return;
+        }
+
         $messenger->sendTemplate($account, $template, $order);
     }
 }

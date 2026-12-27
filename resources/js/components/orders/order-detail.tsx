@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react';
 import {
+    MapPin,
     AlertCircle,
     Copy,
     CopyX,
@@ -237,6 +238,53 @@ export function AssignedAgent({
     );
 }
 
+/** What the customer said or did on WhatsApp. */
+export function WhatsAppOrderBadges({ order }: { order: Order }) {
+    const { t } = useTranslation();
+
+    return (
+        <>
+            {order.whatsapp_edit_requested && (
+                <Badge
+                    variant="outline"
+                    className="border-transparent bg-[#25D366]/15 font-semibold text-[#128C7E] dark:text-[#25D366]"
+                >
+                    <WhatsAppIcon className="size-3" />
+                    {t('Edit requested')}
+                </Badge>
+            )}
+            {order.whatsapp_agent_requested && (
+                <Badge
+                    variant="outline"
+                    className="border-transparent bg-[#25D366]/15 font-semibold text-[#128C7E] dark:text-[#25D366]"
+                >
+                    <WhatsAppIcon className="size-3" />
+                    {t('Call requested by automation')}
+                </Badge>
+            )}
+
+            {order.whatsapp_tags?.map((tag) => (
+                <Badge key={tag} variant="outline">
+                    <WhatsAppIcon className="size-3" />
+                    {t(tag)}
+                </Badge>
+            ))}
+            {order.whatsapp_location && (
+                <Badge asChild variant="outline">
+                    <a
+                        href={`https://www.google.com/maps?q=${encodeURIComponent(order.whatsapp_location)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                    >
+                        <MapPin />
+                        {t('Location sent')}
+                    </a>
+                </Badge>
+            )}
+        </>
+    );
+}
+
 /**
  * A duplicate's other orders from the same phone, newest first, with who
  * holds each one, so the agent on the call knows what this customer
@@ -406,24 +454,7 @@ export function OrderDetail({
                 {order.is_blacklist_flagged && (
                     <Badge variant="destructive">{t('Blacklisted')}</Badge>
                 )}
-                {order.whatsapp_edit_requested && (
-                    <Badge
-                        variant="outline"
-                        className="border-transparent bg-[#25D366]/15 font-semibold text-[#128C7E] dark:text-[#25D366]"
-                    >
-                        <WhatsAppIcon className="size-3" />
-                        {t('Edit requested')}
-                    </Badge>
-                )}
-                {order.whatsapp_agent_requested && (
-                    <Badge
-                        variant="outline"
-                        className="border-transparent bg-[#25D366]/15 font-semibold text-[#128C7E] dark:text-[#25D366]"
-                    >
-                        <WhatsAppIcon className="size-3" />
-                        {t('Call requested by automation')}
-                    </Badge>
-                )}
+                <WhatsAppOrderBadges order={order} />
 
                 {/* Where the order came from — a WhatsApp lead and a Shopify
                     order open the call differently. */}

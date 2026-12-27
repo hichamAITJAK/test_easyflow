@@ -182,6 +182,10 @@ export type Order = {
     /** The customer tapped "Edit" on WhatsApp and waits for a call. */
     whatsapp_edit_requested?: boolean;
     whatsapp_agent_requested?: boolean;
+    /** Learned on WhatsApp: "VIP", "Complaint"… */
+    whatsapp_tags?: string[] | null;
+    /** "latitude,longitude" the customer sent. */
+    whatsapp_location?: string | null;
     /** On the full detail: WhatsApp messages exchanged with the customer, oldest first. */
     whatsapp_messages?: import('./whatsapp').WhatsAppMessage[];
     is_test: boolean;

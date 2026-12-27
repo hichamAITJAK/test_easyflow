@@ -1,10 +1,17 @@
 import {
+    BellRing,
+    BotOff,
+    CircleHelp,
     Clock,
     FileCheck2,
     GitBranch,
     Headset,
+    ListChecks,
     MessageSquareText,
+    PencilLine,
+    PhoneCall,
     Reply,
+    Tag,
     UserRoundCheck,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -30,6 +37,13 @@ export const stepIcons: Record<StepKind, LucideIcon> = {
     set_status: FileCheck2,
     flag_agent: Headset,
     assign_agent: UserRoundCheck,
+    send_buttons: ListChecks,
+    cancel_reasons: CircleHelp,
+    flag_edit: PencilLine,
+    require_call: PhoneCall,
+    alert_team: BellRing,
+    tag_order: Tag,
+    stop_bot: BotOff,
 };
 
 const groups: { label: string; kinds: StepKind[] }[] = [
@@ -37,10 +51,22 @@ const groups: { label: string; kinds: StepKind[] }[] = [
         label: 'Then do',
         kinds: [
             'send_text',
+            'send_buttons',
+            'cancel_reasons',
             'send_template',
-            'flag_agent',
-            'assign_agent',
             'set_status',
+            'tag_order',
+        ],
+    },
+    {
+        label: 'Bring a person in',
+        kinds: [
+            'flag_agent',
+            'flag_edit',
+            'require_call',
+            'alert_team',
+            'assign_agent',
+            'stop_bot',
         ],
     },
     { label: 'Before going on', kinds: ['delay', 'condition'] },

@@ -47,6 +47,9 @@ use Illuminate\Support\Carbon;
  * @property bool $is_blacklist_flagged
  * @property bool $whatsapp_edit_requested
  * @property bool $whatsapp_agent_requested
+ * @property string|null $whatsapp_call_required
+ * @property array<int, string>|null $whatsapp_tags
+ * @property string|null $whatsapp_location
  * @property bool $is_test
  * @property int|null $delivery_account_id
  * @property string|null $courier_tracking_number
@@ -98,6 +101,8 @@ class Order extends Model
             'is_blacklist_flagged' => 'boolean',
             'whatsapp_edit_requested' => 'boolean',
             'whatsapp_agent_requested' => 'boolean',
+            'whatsapp_tags' => 'array',
+            'whatsapp_location' => 'encrypted',
             'is_test' => 'boolean',
             'shipped_at' => 'datetime',
             'parcel_open' => 'boolean',
@@ -109,6 +114,16 @@ class Order extends Model
             'ordered_at' => 'datetime',
             'raw_payload' => 'array',
         ];
+    }
+
+    /** What WhatsApp learned about this order, shown as badges on it. */
+    public function addWhatsAppTag(string $tag): void
+    {
+        $tags = $this->whatsapp_tags ?? [];
+
+        if (! in_array($tag, $tags, true)) {
+            $this->forceFill(['whatsapp_tags' => array_slice([...$tags, $tag], -10)])->save();
+        }
     }
 
     /** @return BelongsTo<Business, $this> */

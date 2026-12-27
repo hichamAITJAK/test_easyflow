@@ -16,7 +16,7 @@ use Illuminate\Support\Str;
 /**
  * Templates (PRD 13.4): authoring with named variables, the translation
  * to Meta's positional components for review and for sending, and the
- * three ready-made templates every linked number starts with.
+ * ready-made templates every linked number starts with.
  */
 class WhatsAppTemplateService
 {
@@ -28,10 +28,13 @@ class WhatsAppTemplateService
         'total' => '299 MAD',
         'store_name' => 'Ma Boutique',
         'order_reference' => 'EF-10234',
+        'city' => 'Casablanca',
+        'courier' => 'Ozon Express',
+        'tracking_number' => 'OZ123456789',
     ];
 
     /**
-     * Create the three starter templates as drafts on a freshly linked
+     * Create the starter templates as drafts on a freshly linked
      * number. The business edits the wording, then submits each one.
      */
     public function seedDefaults(WhatsAppAccount $account): void
@@ -49,42 +52,42 @@ class WhatsAppTemplateService
      */
     public function defaults(): array
     {
-        return [
-            [
-                'name' => 'order_confirmation',
-                'language' => 'fr',
-                'category' => WhatsAppTemplateCategory::UTILITY,
-                'header_type' => 'text',
-                'header_text' => 'Confirmation de commande',
-                'body' => "Bonjour {{customer_name}}, merci pour votre commande {{order_reference}} chez {{store_name}} : {{qty}} × {{product}} pour {{total}}.\n\nMerci de confirmer pour que nous puissions l'expédier.",
-                'footer' => 'Paiement à la livraison',
-                'buttons' => [
-                    ['type' => 'quick_reply', 'text' => '✅ Confirmer', 'payload' => WhatsAppTemplate::BUTTON_CONFIRM],
-                    ['type' => 'quick_reply', 'text' => '✏️ Modifier', 'payload' => WhatsAppTemplate::BUTTON_EDIT],
-                    ['type' => 'quick_reply', 'text' => '❌ Annuler', 'payload' => WhatsAppTemplate::BUTTON_CANCEL],
-                ],
-            ],
-            [
-                'name' => 'out_for_delivery',
-                'language' => 'fr',
-                'category' => WhatsAppTemplateCategory::UTILITY,
-                'header_type' => null,
-                'header_text' => null,
-                'body' => "Bonjour {{customer_name}}, votre commande {{order_reference}} ({{product}}) est en cours de livraison aujourd'hui. Merci de garder votre téléphone à portée de main : le livreur vous appellera. Montant à préparer : {{total}}.",
-                'footer' => null,
-                'buttons' => [],
-            ],
-            [
-                'name' => 'thank_you_delivered',
-                'language' => 'fr',
-                'category' => WhatsAppTemplateCategory::UTILITY,
-                'header_type' => null,
-                'header_text' => null,
-                'body' => 'Merci {{customer_name}} ! Votre commande {{order_reference}} a bien été livrée. Toute l\'équipe {{store_name}} vous remercie pour votre confiance.',
-                'footer' => null,
-                'buttons' => [],
-            ],
+        $utility = WhatsAppTemplateCategory::UTILITY;
+        $marketing = WhatsAppTemplateCategory::MARKETING;
+        $decide = ['Confirmer' => 'confirm', 'Modifier' => 'edit', 'Annuler' => 'cancel'];
+
+        $rows = [
+            ['order_confirmation', $utility, "Bonjour {{customer_name}}, merci pour votre commande {{order_reference}} chez {{store_name}} : {{qty}} × {{product}} pour {{total}}, à livrer à {{city}}.\n\nMerci de confirmer pour que nous puissions l'expédier.", $decide, 'Paiement à la livraison'],
+            ['confirmation_reminder', $utility, "Bonjour {{customer_name}}, votre commande {{order_reference}} ({{product}}, {{total}}) attend toujours votre confirmation.\n\nUn seul clic suffit pour que nous l'expédiions.", $decide, 'Paiement à la livraison'],
+            ['no_answer_followup', $utility, "Bonjour {{customer_name}}, nous avons essayé de vous appeler pour votre commande {{order_reference}} : {{product}}, {{total}}.\n\nQue souhaitez-vous faire ?", ['Confirmer' => 'confirm', 'Me rappeler plus tard' => 'call_later', 'Annuler' => 'cancel']],
+            ['vip_confirmation', $utility, 'Ravi de vous revoir {{customer_name}} ! Votre commande {{order_reference}} est prête : {{product}}, {{total}}. On vous l\'envoie ?', $decide],
+            ['order_confirmed', $utility, 'Merci {{customer_name}}, votre commande {{order_reference}} est confirmée. Nous la préparons et le livreur vous appellera avant de passer. Pensez à préparer {{total}} en espèces.'],
+            ['address_request', $utility, "Bonjour {{customer_name}}, il nous manque votre adresse complète pour livrer la commande {{order_reference}}.\n\nRépondez à ce message avec la rue, le quartier et la ville, ou envoyez votre position."],
+            ['order_shipped', $utility, 'Bonjour {{customer_name}}, votre commande {{order_reference}} est partie avec {{courier}}. Numéro de suivi : {{tracking_number}}. Le livreur vous appellera à son arrivée.'],
+            ['delivery_today', $utility, "Bonjour {{customer_name}}, votre commande {{order_reference}} arrive aujourd'hui. Préparez {{total}} et gardez votre téléphone allumé, s'il vous plaît.", ['Je suis disponible' => 'available', 'Reporter' => 'postpone']],
+            ['delivery_failed', $utility, "Bonjour {{customer_name}}, le livreur n'a pas pu vous remettre la commande {{order_reference}}.\n\nQuand peut-il repasser ?", ['Demain' => 'tomorrow', 'Un autre jour' => 'other_day', 'Annuler' => 'delivery_cancel']],
+            ['delivery_delayed', $utility, 'Bonjour {{customer_name}}, la livraison de votre commande {{order_reference}} prend plus de temps que prévu. Toutes nos excuses : nous relançons le transporteur et vous tenons au courant.'],
+            ['order_refused', $utility, "Bonjour {{customer_name}}, votre commande {{order_reference}} nous revient.\n\nPouvez-vous nous dire pourquoi ? Votre réponse nous aide à nous améliorer.", ['Le produit' => 'refusal_product', 'Le prix' => 'refusal_price', 'Le délai' => 'refusal_delay']],
+            ['order_delivered', $utility, "Merci {{customer_name}} ! Votre commande {{order_reference}} a bien été livrée.\n\nSi quelque chose ne va pas, dites-le-nous d'abord : nous trouverons une solution.", ["J'ai un problème" => 'problem']],
+            ['review_request', $marketing, 'Bonjour {{customer_name}}, êtes-vous satisfait de votre commande {{order_reference}} ({{product}}) ? Votre avis compte pour nous.', ['Très satisfait' => 'rate_good', 'Pas satisfait' => 'rate_bad']],
+            ['cross_sell', $marketing, 'Bonjour {{customer_name}}, vous avez aimé {{product}} ? {{store_name}} a d\'autres produits qui vont bien avec. Envie de les voir ?', ['Voir les produits' => 'products', 'Parler à un conseiller' => 'agent'], 'Répondez STOP pour ne plus recevoir nos offres'],
+            ['reorder_reminder', $marketing, 'Bonjour {{customer_name}}, il est peut-être temps de refaire le plein de {{product}}. {{store_name}} peut vous le renvoyer rapidement.', ['Commander à nouveau' => 'agent', 'Voir les produits' => 'products'], 'Répondez STOP pour ne plus recevoir nos offres'],
         ];
+
+        return array_map(fn (array $row): array => [
+            'name' => $row[0],
+            'language' => 'fr',
+            'category' => $row[1],
+            'header_type' => null,
+            'header_text' => null,
+            'body' => $row[2],
+            'footer' => $row[4] ?? null,
+            'buttons' => array_map(
+                fn (string $text, string $payload): array => ['type' => 'quick_reply', 'text' => $text, 'payload' => $payload],
+                array_keys($row[3] ?? []),
+                array_values($row[3] ?? []),
+            ),
+        ], $rows);
     }
 
     /**
@@ -94,7 +97,7 @@ class WhatsAppTemplateService
      */
     public function valuesFor(Order $order): array
     {
-        $order->loadMissing(['items', 'store']);
+        $order->loadMissing(['items', 'store', 'deliveryAccount.courier']);
         $first = $order->items->first();
         $qty = (int) $order->items->sum('quantity');
         $product = $first->product_name_snapshot ?? '';
@@ -110,6 +113,9 @@ class WhatsAppTemplateService
             'total' => number_format((float) $order->total_amount, 0, ',', ' ').' MAD',
             'store_name' => $order->store->name ?? $order->business->name ?? '',
             'order_reference' => (string) ($order->reference ?? $order->id),
+            'city' => (string) $order->customer_city,
+            'courier' => $order->deliveryAccount->courier->name ?? 'notre transporteur',
+            'tracking_number' => trim((string) $order->courier_tracking_number) ?: 'bientôt disponible',
         ];
     }
 

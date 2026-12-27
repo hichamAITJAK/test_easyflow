@@ -40,6 +40,7 @@ use App\Http\Controllers\Tools\ProfitCalculatorController;
 use App\Http\Controllers\Users\DeliveryCashSettlementController;
 use App\Http\Controllers\Users\UserController;
 use App\Http\Controllers\WhatsApp\WhatsAppAccountController;
+use App\Http\Controllers\WhatsApp\WhatsAppAlertController;
 use App\Http\Controllers\WhatsApp\WhatsAppAutomationController;
 use App\Http\Controllers\WhatsApp\WhatsAppCampaignController;
 use App\Http\Controllers\WhatsApp\WhatsAppController;
@@ -202,6 +203,8 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
             Route::get('/campaigns/new', [WhatsAppCampaignController::class, 'create'])->name('campaigns.create');
             Route::get('/campaigns/{campaign}', [WhatsAppCampaignController::class, 'show'])->name('campaigns.show');
             Route::get('/campaigns/{campaign}/edit', [WhatsAppCampaignController::class, 'edit'])->name('campaigns.edit');
+            Route::get('/requests', [WhatsAppAlertController::class, 'index'])->name('requests.index');
+            Route::post('/requests/{alert}/resolve', [WhatsAppAlertController::class, 'resolve'])->name('requests.resolve');
             Route::get('/usage', [WhatsAppController::class, 'usage'])->name('usage.index');
 
             Route::post('/accounts', [WhatsAppAccountController::class, 'store'])->name('accounts.store');
@@ -214,6 +217,7 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
             Route::delete('/accounts/{account}', [WhatsAppAccountController::class, 'destroy'])->name('accounts.destroy');
 
             Route::post('/templates', [WhatsAppTemplateController::class, 'store'])->name('templates.store');
+            Route::post('/templates/submit-all', [WhatsAppTemplateController::class, 'submitAll'])->name('templates.submit-all');
             Route::post('/templates/import', [WhatsAppTemplateController::class, 'import'])->name('templates.import');
             Route::patch('/templates/{template}', [WhatsAppTemplateController::class, 'update'])->name('templates.update');
             Route::post('/templates/{template}/submit', [WhatsAppTemplateController::class, 'submit'])->name('templates.submit');

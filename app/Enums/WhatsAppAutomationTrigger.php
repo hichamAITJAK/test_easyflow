@@ -17,6 +17,7 @@ enum WhatsAppAutomationTrigger: string
     case NO_ANSWER = 'no_answer';
     case SHIPMENT_CREATED = 'shipment_created';
     case OUT_FOR_DELIVERY = 'out_for_delivery';
+    case DELIVERY_FAILED = 'delivery_failed';
     case DELIVERED = 'delivered';
     case RETURNED = 'returned';
     case MESSAGE_RECEIVED = 'message_received';
@@ -31,6 +32,7 @@ enum WhatsAppAutomationTrigger: string
             self::NO_ANSWER => 'Customer did not answer a call',
             self::SHIPMENT_CREATED => 'Shipment created',
             self::OUT_FOR_DELIVERY => 'Out for delivery',
+            self::DELIVERY_FAILED => 'Courier could not deliver',
             self::DELIVERED => 'Delivered',
             self::RETURNED => 'Returned or refused',
             self::MESSAGE_RECEIVED => 'Message received',
@@ -41,7 +43,7 @@ enum WhatsAppAutomationTrigger: string
     public function category(): string
     {
         return match ($this) {
-            self::SHIPMENT_CREATED, self::OUT_FOR_DELIVERY, self::DELIVERED, self::RETURNED => 'shipping',
+            self::SHIPMENT_CREATED, self::OUT_FOR_DELIVERY, self::DELIVERY_FAILED, self::DELIVERED, self::RETURNED => 'shipping',
             self::MESSAGE_RECEIVED => 'message',
             default => 'order',
         };
@@ -71,6 +73,7 @@ enum WhatsAppAutomationTrigger: string
                     OrderDeliveryStatus::CANCELLED_AT_COURIER,
                 ], true),
             self::OUT_FOR_DELIVERY => $delivery === OrderDeliveryStatus::OUT_FOR_DELIVERY,
+            self::DELIVERY_FAILED => $delivery === OrderDeliveryStatus::DELIVERY_ATTEMPT_FAILED,
             self::DELIVERED => $delivery === OrderDeliveryStatus::DELIVERED,
             self::RETURNED => in_array($delivery, [
                 OrderDeliveryStatus::REFUSED,

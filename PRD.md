@@ -846,8 +846,8 @@ Lifecycle: created in EasyFlow → submitted to Meta via API → status
 webhook updates `pending → approved | rejected` (rejection reason shown;
 edit and resubmit). Editing an approved template re-enters review.
 Templates belong to one WABA, so they are scoped to a linked number set.
-The system ships three ready-made templates to duplicate: order
-confirmation, out for delivery, thank-you after delivery.
+Every linked number starts with fifteen ready-made drafts, one for each
+message the ready-made automations send; one action submits all drafts.
 
 ### 13.5 Auto-confirmation flow (UC-W3)
 
@@ -921,6 +921,18 @@ materializes delay nodes as rows in `whatsapp_scheduled_steps`
 traversal is logged per order ("trigger → condition ✓ → sent X") for
 debugging. The automations list page renders each flow as a sentence
 with sent-count and an on/off toggle.
+
+**Ready-made automations** (`WhatsAppRecipes`): the gallery lists 32, and
+every linked number gets its own copy of each, switched off. They cover
+confirmation, delivery, after-delivery, risky orders and inbound messages
+(keywords, first contact, media, location, quiet hours, anything else).
+A cancel reason of price or delay goes to an agent before anything is
+cancelled, and an order marked "call required" is never confirmed by a tap.
+
+**Requests**: steps that alert the team, and buttons a person must follow
+up on, create a request listed under WhatsApp → Requests until marked as
+done, and notify the order's agent or the admins. A customer who asks for
+a person gets no automatic answer until then, or for 24 hours.
 
 ### 13.7 Campaigns (UC-W5)
 

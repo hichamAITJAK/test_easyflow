@@ -135,12 +135,12 @@ test('a cancel tap asks for a reason and the list choice cancels the order', fun
         'from' => '212600000000',
         'id' => 'wamid.reason',
         'type' => 'interactive',
-        'interactive' => ['type' => 'list_reply', 'list_reply' => ['id' => 'cancel_reason:price_too_high', 'title' => 'Prix trop élevé']],
+        'interactive' => ['type' => 'list_reply', 'list_reply' => ['id' => 'cancel_reason:client_changed_mind', 'title' => "J'ai changé d'avis"]],
     ]))->assertOk();
 
     $order->refresh();
     expect($order->confirmation_status)->toBe(OrderConfirmationStatus::CANCELLED)
-        ->and($order->cancellation_reason_code->value)->toBe('price_too_high');
+        ->and($order->cancellation_reason_code->value)->toBe('client_changed_mind');
 });
 
 test('an edit tap flags the order for a human and never edits it', function () {

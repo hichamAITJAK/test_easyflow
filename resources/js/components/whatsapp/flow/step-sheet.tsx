@@ -23,6 +23,7 @@ import {
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet';
+import { ButtonFields } from '@/components/whatsapp/flow/button-fields';
 import { ConditionEditor } from '@/components/whatsapp/flow/condition-editor';
 import { KeywordFields } from '@/components/whatsapp/flow/keyword-fields';
 import { ReplyFields } from '@/components/whatsapp/flow/reply-fields';
@@ -51,6 +52,19 @@ const help: Record<string, string> = {
     flag_agent:
         'The order goes to the top of the confirmation queue, marked for a call.',
     assign_agent: 'This agent becomes responsible for the order.',
+    send_buttons:
+        'Sent as a normal message, so Meta has nothing to approve. A tap acts at once.',
+    cancel_reasons:
+        'The customer picks a reason. Price and delay go to an agent, the others cancel the order.',
+    flag_edit:
+        'The order goes to the top of the confirmation queue, marked "Edit requested".',
+    require_call:
+        'Only an agent can confirm this order. It goes to the top of the queue.',
+    alert_team:
+        'The customer appears in Requests, and the agent of the order gets a notification, or the admins if it has none.',
+    tag_order: 'Shown on the order. Customers never see it.',
+    stop_bot:
+        'No automation answers this customer until someone marks the request as done, or for 24 hours.',
 };
 
 type Props = {
@@ -381,6 +395,75 @@ function StepFields({
                     />
                 )}
             </>
+        );
+    }
+
+    if (data.action === 'send_buttons') {
+        return (
+            <>
+                <ButtonFields
+                    data={data}
+                    onChange={(next) => onChange({ ...step, data: next })}
+                />
+                <ReplyFields
+                    data={data}
+                    sample={sample}
+                    problem={problem}
+                    onChange={(next) => onChange({ ...step, data: next })}
+                />
+            </>
+        );
+    }
+
+    if (data.action === 'tag_order') {
+        return (
+            <Field>
+                <FieldLabel htmlFor="step_tag">{t('Label')}</FieldLabel>
+                <Input
+                    id="step_tag"
+                    maxLength={30}
+                    value={data.tag}
+                    onChange={(e) =>
+                        onChange({
+                            ...step,
+                            data: { action: 'tag_order', tag: e.target.value },
+                        })
+                    }
+                />
+                {error}
+            </Field>
+        );
+    }
+
+    if (data.action === 'require_call') {
+        return (
+            <Field>
+                <FieldLabel htmlFor="step_call">{t('When to call')}</FieldLabel>
+                <Select
+                    value={data.mode}
+                    onValueChange={(mode: string) =>
+                        onChange({
+                            ...step,
+                            data: {
+                                action: 'require_call',
+                                mode: mode as typeof data.mode,
+                            },
+                        })
+                    }
+                >
+                    <SelectTrigger id="step_call" className="w-full">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="first">
+                            {t('Before any confirmation request')}
+                        </SelectItem>
+                        <SelectItem value="confirm">
+                            {t('Even after a tap on Confirm')}
+                        </SelectItem>
+                    </SelectContent>
+                </Select>
+            </Field>
         );
     }
 

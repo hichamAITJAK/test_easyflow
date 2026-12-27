@@ -2,7 +2,6 @@
 
 namespace App\Services\Operations\WhatsApp;
 
-use App\Enums\OrderCancelReason;
 use App\Enums\OrderConfirmationStatus;
 use App\Enums\WhatsAppMessageStatus;
 use App\Enums\WhatsAppTemplateStatus;
@@ -34,9 +33,6 @@ class WhatsAppInboundHandler
 {
     public const NOTE_CUSTOMER = 'Customer via WhatsApp';
 
-    /** Prefix of the list rows the cancel-reason picker offers. */
-    private const CANCEL_PREFIX = 'cancel_reason:';
-
     /** Meta's error when the customer turned the business's offers off in WhatsApp. */
     private const META_OPTED_OUT = 131050;
 
@@ -48,6 +44,10 @@ class WhatsAppInboundHandler
         private readonly WhatsAppMessenger $messenger,
         private readonly WhatsAppOptoutService $optouts,
         private readonly WhatsAppKeywordMatcher $keywords,
+        private readonly WhatsAppCancelReasons $cancelReasons,
+        private readonly WhatsAppButtonActions $buttons,
+        private readonly WhatsAppAlertService $alerts,
+        private readonly WhatsAppClock $clock,
     ) {}
 
     /**
@@ -143,6 +143,11 @@ class WhatsAppInboundHandler
         $order ??= $parent?->campaign_id ? null : $this->latestOpenOrder($account, $phone);
         $recipient = $this->campaignRecipient($account, $phone, $parent);
 
+        $isFirst = $order === null && ! WhatsAppMessage::withoutGlobalScopes()
+            ->where('whatsapp_account_id', $account->id)
+            ->where('customer_phone_hash', WhatsAppOptoutService::hash($phone))
+            ->exists();
+
         $message = WhatsAppMessage::withoutGlobalScopes()->create([
             'business_id' => $account->business_id,
             'whatsapp_account_id' => $account->id,
@@ -171,21 +176,53 @@ class WhatsAppInboundHandler
 
         if (in_array($type, ['text', 'button'], true) && $this->optouts->isStop($body)) {
             $this->optOut($account, $recipient, $phone, $language);
-        } elseif ($type === 'text') {
-            $this->answerKeyword($account, $message, isset($payload['timestamp']) ? (int) $payload['timestamp'] : null);
+        } elseif ($buttonPayload === null) {
+            $this->saveLocation($account, $order, $payload, $phone);
+            $this->answerMessage($account, $message, isset($payload['timestamp']) ? (int) $payload['timestamp'] : null, $isFirst);
         }
 
-        if ($order !== null && $buttonPayload !== null) {
-            $this->act($account, $order, $buttonPayload, $phone, $language);
+        if ($buttonPayload !== null) {
+            if ($order !== null) {
+                $this->act($account, $order, $buttonPayload, $phone, $language);
+            }
+
+            $this->buttons->handle($account, $order, $buttonPayload, $phone, $language);
         }
 
         WhatsAppInboundReceived::dispatch($message);
     }
 
     /**
-     * Start the keyword automation this text asks for, if any (PRD 13.6).
+     * Where to deliver, kept on the order. Encrypted like an address, and
+     * left out of the message log.
+     *
+     * @param  array<string, mixed>  $payload
      */
-    private function answerKeyword(WhatsAppAccount $account, WhatsAppMessage $message, ?int $writtenAt): void
+    private function saveLocation(WhatsAppAccount $account, ?Order $order, array $payload, string $phone): void
+    {
+        $latitude = $payload['location']['latitude'] ?? null;
+        $longitude = $payload['location']['longitude'] ?? null;
+
+        if (! is_numeric($latitude) || ! is_numeric($longitude)) {
+            return;
+        }
+
+        $order ??= Order::withoutGlobalScopes()
+            ->where('business_id', $account->business_id)
+            ->where('customer_phone_hash', WhatsAppOptoutService::hash($phone))
+            ->where('is_test', false)
+            ->whereNull('deleted_at')
+            ->latest('ordered_at')
+            ->latest('id')
+            ->first();
+
+        $order?->forceFill(['whatsapp_location' => ((float) $latitude).','.((float) $longitude)])->save();
+    }
+
+    /**
+     * Start the automation this message asks for, if any (PRD 13.6).
+     */
+    private function answerMessage(WhatsAppAccount $account, WhatsAppMessage $message, ?int $writtenAt, bool $isFirst): void
     {
         // Meta delivers late after an outage: past 24 hours a free text is
         // refused, and the customer has long moved on.
@@ -193,7 +230,25 @@ class WhatsAppInboundHandler
             return;
         }
 
-        $match = $this->keywords->find($account, (string) $message->body);
+        // A person is on it: the bot stays out.
+        if ($this->alerts->isPaused($account->business_id, $message->customer_phone)) {
+            return;
+        }
+
+        $kinds = array_keys(array_filter([
+            'media' => in_array($message->type, ['image', 'audio', 'voice', 'video', 'document'], true),
+            'location' => $message->type === 'location',
+            'first' => $isFirst,
+            'closed' => $this->clock->quietUntil($account) !== null,
+            // A reaction or a sticker asks for nothing.
+            'any' => $message->type === 'text',
+        ]));
+
+        if (! in_array($message->type, ['text', 'image', 'audio', 'voice', 'video', 'document', 'location'], true)) {
+            return;
+        }
+
+        $match = $this->keywords->find($account, $message->type === 'text' ? (string) $message->body : '', $kinds);
 
         if ($match !== null) {
             AnswerWhatsAppMessageJob::dispatchAfterResponse($match['automation']->id, $message->id, $match['keyword']);
@@ -292,13 +347,27 @@ class WhatsAppInboundHandler
     {
         $awaiting = in_array($order->confirmation_status, OrderConfirmationStatus::awaitingOutcome(), true);
 
-        if (str_starts_with($payload, self::CANCEL_PREFIX)) {
-            $reason = OrderCancelReason::tryFrom(substr($payload, strlen(self::CANCEL_PREFIX))) ?? OrderCancelReason::CLIENT_CHANGED_MIND;
+        if (str_starts_with($payload, WhatsAppCancelReasons::PREFIX)) {
+            $reason = WhatsAppCancelReasons::reason($payload);
 
-            if ($awaiting) {
-                $this->orders->updateStatus($order, null, OrderConfirmationStatus::CANCELLED, $reason, self::NOTE_CUSTOMER);
-                $this->annotate($order);
+            if (! $awaiting) {
+                $this->messenger->sendText($account, $order, $phone, $this->text('already_handled', $language));
+
+                return;
             }
+
+            if ($reason === null) {
+                $why = substr($payload, strlen(WhatsAppCancelReasons::PREFIX));
+                $order->addWhatsAppTag($why === WhatsAppCancelReasons::DELAY ? 'Wants to cancel: delay' : 'Wants to cancel: price');
+                $order->forceFill(['whatsapp_agent_requested' => true])->save();
+                $this->alerts->raise($account, $order, $phone, 'save_sale');
+                $this->messenger->sendText($account, $order, $phone, $this->text('save_sale', $language));
+
+                return;
+            }
+
+            $this->orders->updateStatus($order, null, OrderConfirmationStatus::CANCELLED, $reason, self::NOTE_CUSTOMER);
+            $this->annotate($order);
 
             $this->messenger->sendText($account, $order, $phone, $this->text('cancelled', $language));
 
@@ -307,7 +376,11 @@ class WhatsAppInboundHandler
 
         switch ($payload) {
             case WhatsAppTemplate::BUTTON_CONFIRM:
-                if ($awaiting) {
+                if ($awaiting && $order->whatsapp_call_required !== null) {
+                    // Big or risky: the tap counts, but an agent has the last word.
+                    $order->forceFill(['whatsapp_agent_requested' => true])->save();
+                    $this->messenger->sendText($account, $order, $phone, $this->text('call_first', $language));
+                } elseif ($awaiting) {
                     $this->orders->updateStatus($order, null, OrderConfirmationStatus::CONFIRMED);
                     $this->annotate($order);
                     $this->thankYou($account, $order);
@@ -322,23 +395,7 @@ class WhatsAppInboundHandler
                     break;
                 }
 
-                $this->messenger->sendList(
-                    $account,
-                    $order,
-                    $phone,
-                    $this->text('cancel_prompt', $language),
-                    $this->text('cancel_button', $language),
-                    array_map(fn (OrderCancelReason $r): array => [
-                        'id' => self::CANCEL_PREFIX.$r->value,
-                        'title' => $this->reasonTitle($r, $language),
-                    ], [
-                        OrderCancelReason::CLIENT_CHANGED_MIND,
-                        OrderCancelReason::PRICE_TOO_HIGH,
-                        OrderCancelReason::FOUND_CHEAPER,
-                        OrderCancelReason::DUPLICATE_ORDER,
-                        OrderCancelReason::OTHER,
-                    ]),
-                );
+                $this->cancelReasons->ask($account, $order, $phone, $language);
                 break;
 
             case WhatsAppTemplate::BUTTON_EDIT:
@@ -420,6 +477,7 @@ class WhatsAppInboundHandler
                 'list_reply' => ['list', $payload['interactive']['list_reply']['title'] ?? null, $payload['interactive']['list_reply']['id'] ?? null],
                 default => ['interactive', null, null],
             },
+            'location' => ['location', null, null],
             default => [$type, $payload[$type]['caption'] ?? null, null],
         };
     }
@@ -437,64 +495,31 @@ class WhatsAppInboundHandler
     {
         $texts = [
             'fr' => [
-                'cancel_prompt' => 'Nous sommes désolés. Pouvez-vous nous dire pourquoi vous annulez ?',
-                'cancel_button' => 'Choisir une raison',
                 'cancelled' => 'Votre commande a été annulée. Merci de nous avoir prévenus.',
-                'edit_ack' => 'Bien reçu. Un conseiller vous appellera très vite pour modifier votre commande.',
+                'edit_ack' => 'Bien reçu. Écrivez ici ce que vous voulez changer : un conseiller vous appellera très vite.',
+                'save_sale' => 'Merci pour votre réponse. Un conseiller vous appelle pour chercher une solution avant toute annulation.',
+                'call_first' => 'Merci ! Un conseiller vous appelle rapidement pour finaliser votre commande.',
                 'opted_out' => "C'est noté, vous ne recevrez plus nos offres. Les messages sur vos commandes continuent.",
                 'already_handled' => 'Cette commande a déjà été traitée. Un conseiller reste à votre disposition.',
             ],
             'ar' => [
-                'cancel_prompt' => 'نأسف لذلك. هل يمكنك إخبارنا بسبب الإلغاء؟',
-                'cancel_button' => 'اختر السبب',
                 'cancelled' => 'تم إلغاء طلبك. شكراً لإخبارنا.',
-                'edit_ack' => 'تم الاستلام. سيتصل بك أحد مستشارينا قريباً لتعديل طلبك.',
+                'edit_ack' => 'تم الاستلام. اكتب هنا ما تريد تغييره وسيتصل بك أحد مستشارينا قريباً.',
+                'save_sale' => 'شكراً على جوابك. سيتصل بك أحد مستشارينا لإيجاد حل قبل أي إلغاء.',
+                'call_first' => 'شكراً! سيتصل بك أحد مستشارينا قريباً لإتمام طلبك.',
                 'opted_out' => 'تم التسجيل، لن تصلك عروضنا بعد الآن. ستستمر الرسائل الخاصة بطلباتك.',
                 'already_handled' => 'تمت معالجة هذا الطلب مسبقاً. مستشارونا في خدمتك.',
             ],
             'en' => [
-                'cancel_prompt' => 'Sorry to hear that. Could you tell us why you are cancelling?',
-                'cancel_button' => 'Choose a reason',
                 'cancelled' => 'Your order has been cancelled. Thank you for letting us know.',
-                'edit_ack' => 'Got it. An agent will call you shortly to update your order.',
+                'edit_ack' => 'Got it. Write here what you want to change: an agent will call you shortly.',
+                'save_sale' => 'Thank you for telling us. An agent will call you to find a solution before anything is cancelled.',
+                'call_first' => 'Thank you! An agent will call you shortly to complete your order.',
                 'opted_out' => 'Noted, you will not receive our offers anymore. Messages about your orders continue.',
                 'already_handled' => 'This order has already been handled. Our team remains available.',
             ],
         ];
 
-        $lang = isset($texts[$language]) ? $language : (str_starts_with($language, 'ar') ? 'ar' : (str_starts_with($language, 'en') ? 'en' : 'fr'));
-
-        return $texts[$lang][$key];
-    }
-
-    private function reasonTitle(OrderCancelReason $reason, string $language): string
-    {
-        $titles = [
-            'fr' => [
-                'client_changed_mind' => "J'ai changé d'avis",
-                'price_too_high' => 'Prix trop élevé',
-                'found_cheaper' => 'Trouvé moins cher ailleurs',
-                'duplicate_order' => 'Commande en double',
-                'other' => 'Autre raison',
-            ],
-            'ar' => [
-                'client_changed_mind' => 'غيرت رأيي',
-                'price_too_high' => 'الثمن مرتفع',
-                'found_cheaper' => 'وجدت أرخص',
-                'duplicate_order' => 'طلب مكرر',
-                'other' => 'سبب آخر',
-            ],
-            'en' => [
-                'client_changed_mind' => 'I changed my mind',
-                'price_too_high' => 'Price too high',
-                'found_cheaper' => 'Found it cheaper',
-                'duplicate_order' => 'Duplicate order',
-                'other' => 'Other reason',
-            ],
-        ];
-
-        $lang = isset($titles[$language]) ? $language : 'fr';
-
-        return $titles[$lang][$reason->value] ?? $reason->value;
+        return $texts[WhatsAppCancelReasons::language($language)][$key];
     }
 }
