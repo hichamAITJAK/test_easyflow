@@ -41,7 +41,7 @@ import type {
 
 type Draft = {
     name: string;
-    language: WhatsAppTemplateLanguage;
+    language: WhatsAppTemplate['language'];
     category: WhatsAppTemplateCategory;
     header_text: string;
     body: string;
@@ -254,6 +254,13 @@ function TemplateForm({
                                     <SelectItem value="fr">Français</SelectItem>
                                     <SelectItem value="ar">العربية</SelectItem>
                                     <SelectItem value="en">English</SelectItem>
+                                    {!['fr', 'ar', 'en'].includes(
+                                        draft.language,
+                                    ) && (
+                                        <SelectItem value={draft.language}>
+                                            {draft.language}
+                                        </SelectItem>
+                                    )}
                                 </SelectContent>
                             </Select>
                             <FieldError

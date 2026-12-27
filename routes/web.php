@@ -213,6 +213,7 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
             Route::delete('/accounts/{account}', [WhatsAppAccountController::class, 'destroy'])->name('accounts.destroy');
 
             Route::post('/templates', [WhatsAppTemplateController::class, 'store'])->name('templates.store');
+            Route::post('/templates/import', [WhatsAppTemplateController::class, 'import'])->name('templates.import');
             Route::patch('/templates/{template}', [WhatsAppTemplateController::class, 'update'])->name('templates.update');
             Route::post('/templates/{template}/submit', [WhatsAppTemplateController::class, 'submit'])->name('templates.submit');
             Route::post('/templates/{template}/sync', [WhatsAppTemplateController::class, 'sync'])->name('templates.sync');

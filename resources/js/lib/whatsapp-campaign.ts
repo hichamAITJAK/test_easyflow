@@ -41,11 +41,16 @@ export function defaultRule(
     businessName: string,
 ): WhatsAppVariableRule {
     if (name === 'customer_name') {
+        const greetings: Record<string, string> = {
+            fr: 'client',
+            ar: 'زبوننا',
+            en: 'there',
+        };
+
         return {
             source: 'first_name',
-            text: { fr: 'client', ar: 'زبوننا', en: 'there' }[
-                template.language
-            ],
+            // Meta's own codes (en_US) read as their language.
+            text: greetings[template.language.split('_')[0]] ?? '',
         };
     }
 

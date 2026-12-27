@@ -6,6 +6,7 @@ use App\Enums\WhatsAppTemplateStatus;
 use App\Models\WhatsAppAccount;
 use App\Models\WhatsAppAutomation;
 use App\Models\WhatsAppTemplate;
+use App\Services\Operations\WhatsApp\WhatsAppTemplateService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -236,4 +237,63 @@ test('a token Meta refuses is not kept, and another business cannot replace one'
 
     $status = $this->actingAs(makeBusinessUser())->post(route('whatsapp.accounts.token', $account), ['access_token' => 'x'])->status();
     expect($status)->toBeIn([403, 404]);
+});
+
+test('importing brings in what meta approved and easyflow can send', function () {
+    $body = fn (string $text): array => ['type' => 'BODY', 'text' => $text];
+    $row = fn (string $id, string $name, array $components, array $extra = []): array => [
+        'id' => $id, 'name' => $name, 'language' => 'en_US', 'status' => 'APPROVED', 'category' => 'UTILITY', 'components' => $components, ...$extra,
+    ];
+
+    Http::fake(function ($request) use ($body, $row) {
+        if (str_contains($request->url(), 'after=NEXT')) {
+            return Http::response(['data' => [
+                $row('m5', 'promo__two', [$body('Promo'), ['type' => 'BUTTONS', 'buttons' => [['type' => 'QUICK_REPLY', 'text' => 'Yes']]]], ['category' => 'MARKETING']),
+                $row('m6', 'login_code', [$body('Code')], ['category' => 'AUTHENTICATION']),
+            ]]);
+        }
+
+        return Http::response([
+            'data' => [
+                $row('m1', 'hello_world', [['type' => 'HEADER', 'format' => 'TEXT', 'text' => 'Hello World'], $body('Welcome'), ['type' => 'FOOTER', 'text' => 'Sample']]),
+                $row('m2', 'with_variable', [$body('Hi {{1}}')]),
+                $row('m3', 'with_image', [['type' => 'HEADER', 'format' => 'IMAGE'], $body('Look')]),
+                $row('m4', 'with_link', [$body('Go'), ['type' => 'BUTTONS', 'buttons' => [['type' => 'URL', 'text' => 'Open', 'url' => 'https://x.test']]]]),
+                $row('m7', 'mine', [$body('Meta text')], ['language' => 'fr']),
+            ],
+            'paging' => ['cursors' => ['after' => 'NEXT'], 'next' => 'https://graph.facebook.com/next'],
+        ]);
+    });
+
+    $user = makeBusinessUser();
+    $account = waAccount($user->business_id);
+    $mine = waTemplate($account, ['name' => 'mine', 'language' => 'fr', 'meta_template_id' => null, 'status' => WhatsAppTemplateStatus::DRAFT, 'body' => 'My draft']);
+
+    $this->actingAs($user)->post(route('whatsapp.templates.import'), ['whatsapp_account_id' => $account->id])->assertRedirect();
+    $this->actingAs($user)->post(route('whatsapp.templates.import'), ['whatsapp_account_id' => $account->id])->assertRedirect();
+
+    $imported = WhatsAppTemplate::withoutGlobalScopes()->whereKeyNot($mine->id)->orderBy('name')->get();
+
+    expect($imported->pluck('name')->all())->toBe(['hello_world', 'promo__two'])
+        ->and($imported[0]->only(['language', 'header_text', 'body', 'footer', 'meta_template_id']))
+        ->toBe(['language' => 'en_US', 'header_text' => 'Hello World', 'body' => 'Welcome', 'footer' => 'Sample', 'meta_template_id' => 'm1'])
+        ->and($imported[0]->isApproved())->toBeTrue()
+        ->and(WhatsAppTemplateService::metaName($imported[1]->name))->toBe('promo__two')
+        ->and($mine->fresh()->body)->toBe('My draft')
+        ->and($mine->fresh()->status)->toBe(WhatsAppTemplateStatus::DRAFT);
+});
+
+test('an import never touches another business and survives a refused token', function () {
+    Http::fake(['*' => Http::response(['error' => ['code' => 190, 'message' => 'expired']], 401)]);
+
+    $user = makeBusinessUser();
+    $other = waAccount(makeBusinessUser()->business_id, ['phone_number_id' => '999']);
+
+    $this->actingAs($user)->post(route('whatsapp.templates.import'), ['whatsapp_account_id' => $other->id])->assertStatus(422);
+    Http::assertNothingSent();
+
+    $account = waAccount($user->business_id);
+    $this->actingAs($user)->post(route('whatsapp.templates.import'), ['whatsapp_account_id' => $account->id])->assertRedirect();
+
+    expect(WhatsAppTemplate::withoutGlobalScopes()->where('whatsapp_account_id', $account->id)->count())->toBe(0);
 });

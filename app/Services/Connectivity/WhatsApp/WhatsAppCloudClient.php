@@ -146,6 +146,39 @@ class WhatsAppCloudClient
     }
 
     /**
+     * Every approved template of a WABA with its content, page by page.
+     *
+     * @return array<int, array<string, mixed>>
+     *
+     * @throws RequestException|ConnectionException
+     */
+    public function approvedTemplates(string $wabaId): array
+    {
+        $templates = [];
+        $after = null;
+
+        // Meta caps a WABA at a few thousand templates; the bound only
+        // guards against a cursor that never ends.
+        for ($page = 0; $page < 60; $page++) {
+            $response = $this->http()->get("/{$wabaId}/message_templates", array_filter([
+                'fields' => 'id,name,language,status,category,components',
+                'status' => 'APPROVED',
+                'limit' => 100,
+                'after' => $after,
+            ]))->throw();
+
+            array_push($templates, ...($response->json('data') ?? []));
+            $after = $response->json('paging.cursors.after');
+
+            if (! $response->json('paging.next') || ! $after) {
+                break;
+            }
+        }
+
+        return $templates;
+    }
+
+    /**
      * @throws RequestException|ConnectionException
      */
     public function deleteTemplate(string $wabaId, string $name): void

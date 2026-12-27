@@ -1,5 +1,12 @@
 import { router } from '@inertiajs/react';
-import { FileText, MoreHorizontal, Plus, RefreshCw, Send } from 'lucide-react';
+import {
+    Download,
+    FileText,
+    MoreHorizontal,
+    Plus,
+    RefreshCw,
+    Send,
+} from 'lucide-react';
 import { useState } from 'react';
 import {
     AlertDialog,
@@ -33,6 +40,7 @@ import {
     EmptyMedia,
     EmptyTitle,
 } from '@/components/ui/empty';
+import { Spinner } from '@/components/ui/spinner';
 import { TemplateDialog } from '@/components/whatsapp/template-dialog';
 import { renderTemplate } from '@/components/whatsapp/template-preview';
 import { TemplateStatusBadge } from '@/components/whatsapp/template-status-badge';
@@ -40,6 +48,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { formatDateTime } from '@/lib/format';
 import {
     destroy as destroyTemplate,
+    importMethod as importTemplates,
     submit as submitTemplate,
     sync as syncTemplate,
 } from '@/routes/whatsapp/templates';
@@ -69,6 +78,19 @@ export function TemplatesCard({
     const [open, setOpen] = useState(false);
     const [deleting, setDeleting] = useState<WhatsAppTemplate | null>(null);
 
+    const [importing, setImporting] = useState(false);
+
+    const importFromMeta = () =>
+        router.post(
+            importTemplates().url,
+            { whatsapp_account_id: accountId },
+            {
+                preserveScroll: true,
+                onStart: () => setImporting(true),
+                onFinish: () => setImporting(false),
+            },
+        );
+
     const edit = (template: WhatsAppTemplate | null) => {
         setEditing(template);
         setOpen(true);
@@ -78,7 +100,7 @@ export function TemplatesCard({
         <Card>
             <CardHeader>
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="space-y-1.5">
+                    <div className="min-w-0 flex-1 basis-72 space-y-1.5">
                         <CardTitle className="flex items-center gap-2">
                             <FileText className="size-5 text-muted-foreground" />
                             {t('Templates')}
@@ -89,10 +111,33 @@ export function TemplatesCard({
                             )}
                         </CardDescription>
                     </div>
-                    <Button type="button" size="sm" onClick={() => edit(null)}>
-                        <Plus className="size-4" />
-                        {t('New template')}
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={importing}
+                            title={t(
+                                'Bring in templates Meta has already approved',
+                            )}
+                            onClick={importFromMeta}
+                        >
+                            {importing ? (
+                                <Spinner className="size-4" />
+                            ) : (
+                                <Download className="size-4" />
+                            )}
+                            {t('Import from Meta')}
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => edit(null)}
+                        >
+                            <Plus className="size-4" />
+                            {t('New template')}
+                        </Button>
+                    </div>
                 </div>
             </CardHeader>
             <CardContent className="p-0">

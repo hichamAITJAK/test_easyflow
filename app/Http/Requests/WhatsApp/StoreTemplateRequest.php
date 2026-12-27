@@ -3,6 +3,7 @@
 namespace App\Http\Requests\WhatsApp;
 
 use App\Enums\WhatsAppTemplateCategory;
+use App\Models\WhatsAppTemplate;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -18,9 +19,13 @@ class StoreTemplateRequest extends FormRequest
      */
     public function rules(): array
     {
+        // An imported template keeps the language Meta knows it by (en_US).
+        $template = $this->route('template');
+        $languages = ['fr', 'ar', 'en', ...($template instanceof WhatsAppTemplate ? [$template->language] : [])];
+
         return [
             'name' => ['required', 'string', 'max:120', 'regex:/^[A-Za-z0-9 _-]+$/'],
-            'language' => ['required', Rule::in(['fr', 'ar', 'en'])],
+            'language' => ['required', Rule::in($languages)],
             'category' => ['required', Rule::enum(WhatsAppTemplateCategory::class)],
             'header_type' => ['nullable', Rule::in(['text'])],
             'header_text' => ['nullable', 'string', 'max:60', 'required_if:header_type,text'],

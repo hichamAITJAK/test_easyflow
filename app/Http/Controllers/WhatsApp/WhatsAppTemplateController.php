@@ -137,6 +137,43 @@ class WhatsAppTemplateController extends Controller
         return back();
     }
 
+    /**
+     * Bring in the templates already approved at Meta, its ready-made
+     * `hello_world` included.
+     */
+    public function import(Request $request): RedirectResponse
+    {
+        $account = $this->account($request);
+
+        try {
+            $result = $this->templates->importApproved($account);
+        } catch (Throwable $e) {
+            Log::warning("WhatsApp template import failed for account #{$account->id}: ".get_class($e));
+
+            $tokenRefused = $e instanceof RequestException && ($e->response->status() === 401 || $e->response->json('error.code') === 190);
+            Inertia::flash('toast', ['type' => 'error', 'message' => $tokenRefused
+                ? __("Meta refused this number's token. Replace it on the number's page, then import again.")
+                : __('Meta could not be reached. Try again in a moment.')]);
+
+            return back();
+        }
+
+        $message = match ($result['imported']) {
+            0 => __('No new template to import.'),
+            1 => __('1 template imported.'),
+            default => __(':count templates imported.', ['count' => $result['imported']]),
+        };
+
+        if ($result['skipped'] !== []) {
+            $names = implode(', ', array_slice($result['skipped'], 0, 3)).(count($result['skipped']) > 3 ? '…' : '');
+            $message .= ' '.__('Left out: :names. Templates with variables, media or link buttons cannot be imported.', ['names' => $names]);
+        }
+
+        Inertia::flash('toast', ['type' => $result['imported'] > 0 ? 'success' : 'info', 'message' => $message]);
+
+        return back();
+    }
+
     public function destroy(Request $request, WhatsAppTemplate $template): RedirectResponse
     {
         abort_unless($template->business_id === $request->user()->business_id, 403);

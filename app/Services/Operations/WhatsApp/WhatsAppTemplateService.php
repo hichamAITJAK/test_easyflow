@@ -132,6 +132,11 @@ class WhatsAppTemplateService
      */
     public static function metaName(string $name): string
     {
+        // Already a Meta name, imported ones included: sent exactly as is.
+        if (preg_match('/^[a-z0-9_]{1,512}$/', $name) === 1) {
+            return $name;
+        }
+
         $slug = Str::of($name)->ascii()->lower()->replaceMatches('/[^a-z0-9]+/', '_')->trim('_')->toString();
 
         return $slug !== '' ? Str::limit($slug, 512, '') : 'template_'.Str::lower(Str::random(6));
@@ -264,6 +269,111 @@ class WhatsAppTemplateService
         ])->save();
 
         return $template;
+    }
+
+    /**
+     * Bring in the templates Meta already approved on this number's WABA.
+     * Ones EasyFlow already has are left alone, and ones it could not send
+     * correctly are reported instead of imported.
+     *
+     * @return array{imported: int, skipped: array<int, string>}
+     *
+     * @throws RequestException|ConnectionException
+     */
+    public function importApproved(WhatsAppAccount $account): array
+    {
+        $existing = WhatsAppTemplate::withoutGlobalScopes()
+            ->where('whatsapp_account_id', $account->id)
+            ->get(['id', 'name', 'language', 'meta_template_id']);
+        $ids = $existing->pluck('meta_template_id')->filter()->flip();
+        $keys = $existing->map(fn (WhatsAppTemplate $t): string => self::metaName($t->name).'|'.$t->language)->flip();
+
+        $imported = 0;
+        $skipped = [];
+
+        foreach (WhatsAppCloudClient::forToken($account->access_token)->approvedTemplates($account->waba_id) as $remote) {
+            $name = (string) ($remote['name'] ?? '');
+            $language = (string) ($remote['language'] ?? '');
+
+            if (($remote['status'] ?? null) !== 'APPROVED' || $ids->has((string) $remote['id']) || $keys->has($name.'|'.$language)) {
+                continue;
+            }
+
+            $content = $this->contentFromMeta($remote);
+
+            if ($content === null) {
+                $skipped[] = $name;
+
+                continue;
+            }
+
+            WhatsAppTemplate::withoutGlobalScopes()->firstOrCreate(
+                ['whatsapp_account_id' => $account->id, 'name' => $name, 'language' => $language],
+                [
+                    'business_id' => $account->business_id,
+                    'meta_template_id' => (string) $remote['id'],
+                    'status' => WhatsAppTemplateStatus::APPROVED,
+                    'reviewed_at' => Carbon::now(),
+                    ...$content,
+                ],
+            );
+            $imported++;
+        }
+
+        return ['imported' => $imported, 'skipped' => array_values(array_unique($skipped))];
+    }
+
+    /**
+     * Our fields from a Meta template, or null when a send would go wrong:
+     * Meta's variables do not say which order field they stand for, and
+     * media headers, links and other formats have no place here.
+     *
+     * @param  array<string, mixed>  $remote
+     * @return array<string, mixed>|null
+     */
+    private function contentFromMeta(array $remote): ?array
+    {
+        $category = WhatsAppTemplateCategory::tryFrom(strtolower((string) ($remote['category'] ?? '')));
+
+        if ($category === null) {
+            return null;
+        }
+
+        $content = ['category' => $category, 'header_type' => null, 'header_text' => null, 'body' => '', 'footer' => null, 'buttons' => []];
+
+        foreach ($remote['components'] ?? [] as $component) {
+            $type = strtoupper((string) ($component['type'] ?? ''));
+            $text = (string) ($component['text'] ?? '');
+
+            if (str_contains($text, '{{')) {
+                return null;
+            }
+
+            if ($type === 'HEADER' && ($component['format'] ?? null) === 'TEXT') {
+                $content['header_type'] = 'text';
+                $content['header_text'] = $text;
+            } elseif ($type === 'BODY') {
+                $content['body'] = $text;
+            } elseif ($type === 'FOOTER') {
+                $content['footer'] = $text;
+            } elseif ($type === 'BUTTONS') {
+                $buttons = $component['buttons'] ?? [];
+
+                if (count($buttons) > 3 || array_diff(array_column($buttons, 'type'), ['QUICK_REPLY']) !== []) {
+                    return null;
+                }
+
+                $content['buttons'] = array_map(fn (array $b): array => [
+                    'type' => 'quick_reply',
+                    'text' => (string) $b['text'],
+                    'payload' => 'button_'.substr(md5((string) $b['text']), 0, 6),
+                ], $buttons);
+            } else {
+                return null;
+            }
+        }
+
+        return $content['body'] !== '' ? $content : null;
     }
 
     /**

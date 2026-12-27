@@ -16,7 +16,8 @@ export type WhatsAppTemplate = {
     id: number;
     whatsapp_account_id: number;
     name: string;
-    language: WhatsAppTemplateLanguage;
+    /** An imported template keeps Meta's own code, such as en_US. */
+    language: WhatsAppTemplateLanguage | (string & {});
     category: WhatsAppTemplateCategory;
     header_type: 'text' | null;
     header_text: string | null;
