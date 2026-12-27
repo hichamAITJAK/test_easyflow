@@ -221,7 +221,7 @@ export default function AutomationBuilder({
     const step = flow.nodes.find((node) => node.id === selected?.id) ?? null;
 
     return (
-        <div className="flex h-[calc(100svh-3rem)] min-h-[32rem] flex-col">
+        <div className="flex h-[calc(100svh-3rem-var(--bottom-bar,0px))] min-h-[32rem] flex-col">
             <Head title={name || t('New automation')} />
             <h1 className="sr-only">{name || t('New automation')}</h1>
 

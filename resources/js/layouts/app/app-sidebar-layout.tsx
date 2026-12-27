@@ -1,3 +1,4 @@
+import { AppBottomBar } from '@/components/app-bottom-bar';
 import { AppContent } from '@/components/app-content';
 import { AppShell } from '@/components/app-shell';
 import { AppSidebar } from '@/components/app-sidebar';
@@ -9,12 +10,19 @@ export default function AppSidebarLayout({
     breadcrumbs = [],
 }: AppLayoutProps) {
     return (
-        <AppShell variant="sidebar">
+        <AppShell
+            variant="sidebar"
+            className="max-md:[--bottom-bar:calc(3.75rem+env(safe-area-inset-bottom))]"
+        >
             <AppSidebar />
-            <AppContent variant="sidebar" className="overflow-x-hidden">
+            <AppContent
+                variant="sidebar"
+                className="overflow-x-hidden max-md:pb-(--bottom-bar)"
+            >
                 <AppSidebarHeader breadcrumbs={breadcrumbs} />
                 {children}
             </AppContent>
+            <AppBottomBar />
         </AppShell>
     );
 }
