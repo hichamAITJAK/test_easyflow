@@ -168,7 +168,7 @@ return [
         'app_secret' => env('WHATSAPP_APP_SECRET'),
         'config_id' => env('WHATSAPP_CONFIG_ID'),
         'verify_token' => env('WHATSAPP_VERIFY_TOKEN'),
-        'api_version' => env('WHATSAPP_API_VERSION', 'v21.0'),
+        'api_version' => env('WHATSAPP_API_VERSION', 'v27.0'),
         // Informational only (PRD 13.1): what one delivered message costs
         // the business at Meta, in USD. Meta's prices for Morocco since
         // October 1, 2026; "service" is any message that is not a template,

@@ -6,6 +6,7 @@ use App\Enums\WhatsAppTemplateStatus;
 use App\Models\WhatsAppAccount;
 use App\Models\WhatsAppAutomation;
 use App\Models\WhatsAppTemplate;
+use App\Services\Connectivity\WhatsApp\WhatsAppCloudClient;
 use App\Services\Operations\WhatsApp\WhatsAppTemplateService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -40,7 +41,7 @@ test('linking a number stores the token, subscribes, registers and seeds templat
             'display_phone_number' => '+212 600-000000',
             'verified_name' => 'Ma Boutique',
             'quality_rating' => 'GREEN',
-            'messaging_limit_tier' => 'TIER_250',
+            'whatsapp_business_manager_messaging_limit' => 'TIER_250',
         ]),
     ]);
 
@@ -61,6 +62,16 @@ test('linking a number stores the token, subscribes, registers and seeds templat
 
     expect($account->getAttributes()['access_token'])->not->toBe('biz-token');
 });
+
+test('the daily limit is asked for by the name each api version knows', function (string $version, string $field) {
+    Http::fake(['*' => Http::response([$field => 'TIER_2K'])]);
+
+    expect((new WhatsAppCloudClient('token', $version))->phoneNumber('222')['messaging_limit_tier'])->toBe('TIER_2K');
+    Http::assertSent(fn ($request) => in_array($field, explode(',', $request['fields']), true) && str_contains($request->url(), "/{$version}/222"));
+})->with([
+    ['v21.0', 'messaging_limit_tier'],
+    ['v27.0', 'whatsapp_business_manager_messaging_limit'],
+]);
 
 test('a template is created as a draft, submitted to meta and edited back into review', function () {
     Http::fake([

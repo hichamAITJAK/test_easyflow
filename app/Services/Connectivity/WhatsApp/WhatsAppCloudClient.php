@@ -21,7 +21,7 @@ class WhatsAppCloudClient
         protected ?string $accessToken = null,
         protected ?string $apiVersion = null,
     ) {
-        $this->apiVersion ??= (string) config('services.whatsapp.api_version', 'v21.0');
+        $this->apiVersion ??= (string) config('services.whatsapp.api_version', 'v27.0');
     }
 
     public static function forToken(string $accessToken): self
@@ -87,9 +87,21 @@ class WhatsAppCloudClient
      */
     public function phoneNumber(string $phoneNumberId): array
     {
-        return $this->http()->get("/{$phoneNumberId}", [
-            'fields' => 'display_phone_number,verified_name,quality_rating,messaging_limit_tier,code_verification_status',
+        // The limit moved to the business portfolio in v24.0, under a new
+        // name; an older version refuses a field it does not know.
+        $limit = version_compare(ltrim((string) $this->apiVersion, 'v'), '24.0', '>=')
+            ? 'whatsapp_business_manager_messaging_limit'
+            : 'messaging_limit_tier';
+
+        $info = $this->http()->get("/{$phoneNumberId}", [
+            'fields' => "display_phone_number,verified_name,quality_rating,{$limit},code_verification_status",
         ])->throw()->json();
+
+        if (isset($info[$limit])) {
+            $info['messaging_limit_tier'] = $info[$limit];
+        }
+
+        return $info;
     }
 
     /**

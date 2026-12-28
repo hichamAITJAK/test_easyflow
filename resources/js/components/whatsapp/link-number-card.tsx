@@ -34,6 +34,28 @@ type SignupConfig = {
     utility_cost: number;
 };
 
+/** What the popup posts to the page that opened it. */
+type SignupMessage = {
+    type?: string;
+    event?: string;
+    data?: {
+        waba_id?: string;
+        phone_number_id?: string;
+        error_message?: string;
+    };
+};
+
+type SignupResult = {
+    code?: string;
+    waba_id?: string;
+    phone_number_id?: string;
+};
+
+const FACEBOOK = /^https:\/\/([a-z0-9-]+\.)*facebook\.com$/;
+
+/** How long the ids may arrive after the code. */
+const IDS_WAIT_MS = 3000;
+
 type FbSdk = {
     init: (options: Record<string, unknown>) => void;
     login: (
@@ -55,7 +77,8 @@ declare global {
 /**
  * Link a number (UC-W1). It runs Meta's Embedded Signup in a
  * popup: the SDK gives us a one-time code, the popup posts the WABA and
- * phone number ids, and the server does the exchange. Developers can
+ * phone number ids, in either order, and the server does the exchange.
+ * The configuration at Meta decides its version (4). Developers can
  * expand the manual form and paste a System User token instead.
  */
 export function LinkNumberCard({
@@ -73,7 +96,8 @@ export function LinkNumberCard({
     const [sdkReady, setSdkReady] = useState(
         () => typeof window !== 'undefined' && Boolean(window.FB),
     );
-    const idsRef = useRef<{ waba_id?: string; phone_number_id?: string }>({});
+    const resultRef = useRef<SignupResult>({});
+    const waitRef = useRef<number>(undefined);
 
     const canEmbed = Boolean(signup.app_id && signup.config_id);
 
@@ -88,7 +112,7 @@ export function LinkNumberCard({
                 appId: signup.app_id,
                 autoLogAppEvents: true,
                 xfbml: false,
-                version: signup.api_version ?? 'v21.0',
+                version: signup.api_version ?? 'v27.0',
             });
             setSdkReady(true);
         };
@@ -101,39 +125,6 @@ export function LinkNumberCard({
         document.body.appendChild(script);
     }, [canEmbed, signup.app_id, signup.api_version]);
 
-    // The signup popup messages the ids it created back to the opener.
-    useEffect(() => {
-        const onMessage = (event: MessageEvent) => {
-            if (
-                !event.origin.endsWith('facebook.com') ||
-                typeof event.data !== 'string'
-            ) {
-                return;
-            }
-
-            try {
-                const data = JSON.parse(event.data) as {
-                    type?: string;
-                    event?: string;
-                    data?: { waba_id?: string; phone_number_id?: string };
-                };
-
-                if (data.type === 'WA_EMBEDDED_SIGNUP' && data.data) {
-                    idsRef.current = {
-                        waba_id: data.data.waba_id,
-                        phone_number_id: data.data.phone_number_id,
-                    };
-                }
-            } catch {
-                // Not ours.
-            }
-        };
-
-        window.addEventListener('message', onMessage);
-
-        return () => window.removeEventListener('message', onMessage);
-    }, []);
-
     const submitLink = useCallback((payload: Record<string, string>) => {
         setLinking(true);
         setErrors({});
@@ -144,40 +135,105 @@ export function LinkNumberCard({
         });
     }, []);
 
+    // The code comes from the SDK and the ids from the popup: link once both
+    // are here.
+    const linkWhenReady = useCallback(() => {
+        const { code, waba_id, phone_number_id } = resultRef.current;
+
+        if (!code || !waba_id || !phone_number_id) {
+            return;
+        }
+
+        window.clearTimeout(waitRef.current);
+        resultRef.current = {};
+        submitLink({ code, waba_id, phone_number_id });
+    }, [submitLink]);
+
+    useEffect(() => {
+        const onMessage = (event: MessageEvent) => {
+            if (!FACEBOOK.test(event.origin)) {
+                return;
+            }
+
+            let message: SignupMessage | null;
+
+            try {
+                message =
+                    typeof event.data === 'string'
+                        ? JSON.parse(event.data)
+                        : event.data;
+            } catch {
+                // Not ours.
+                return;
+            }
+
+            if (message?.type !== 'WA_EMBEDDED_SIGNUP') {
+                return;
+            }
+
+            const { waba_id, phone_number_id, error_message } =
+                message.data ?? {};
+
+            if (message.event === 'ERROR') {
+                setErrors({
+                    link: t('Meta stopped the signup: :detail', {
+                        detail: error_message ?? t('unknown error'),
+                    }),
+                });
+            } else if (waba_id && phone_number_id) {
+                Object.assign(resultRef.current, { waba_id, phone_number_id });
+                linkWhenReady();
+            }
+        };
+
+        window.addEventListener('message', onMessage);
+
+        return () => {
+            window.removeEventListener('message', onMessage);
+            window.clearTimeout(waitRef.current);
+        };
+    }, [linkWhenReady, t]);
+
     const startEmbeddedSignup = () => {
         if (!window.FB) {
             return;
         }
 
-        idsRef.current = {};
+        window.clearTimeout(waitRef.current);
+        resultRef.current = {};
         setErrors({});
+
+        // Keeps Meta's own error when there is one.
+        const closedEarly = () =>
+            setErrors((current) =>
+                current.link
+                    ? current
+                    : {
+                          link: t(
+                              'The Meta window closed before the number was shared. Try again.',
+                          ),
+                      },
+            );
 
         window.FB.login(
             (response) => {
                 const code = response.authResponse?.code;
-                const { waba_id, phone_number_id } = idsRef.current;
 
-                if (!code || !waba_id || !phone_number_id) {
-                    setErrors({
-                        link: t(
-                            'The Meta window closed before the number was shared. Try again.',
-                        ),
-                    });
+                if (!code) {
+                    closedEarly();
 
                     return;
                 }
 
-                submitLink({ code, waba_id, phone_number_id });
+                resultRef.current.code = code;
+                waitRef.current = window.setTimeout(closedEarly, IDS_WAIT_MS);
+                linkWhenReady();
             },
             {
                 config_id: signup.config_id,
                 response_type: 'code',
                 override_default_response_type: true,
-                extras: {
-                    setup: {},
-                    featureType: '',
-                    sessionInfoVersion: '3',
-                },
+                extras: { setup: {} },
             },
         );
     };
@@ -203,7 +259,7 @@ export function LinkNumberCard({
                 </CardTitle>
                 <CardDescription>
                     {t(
-                        'Connect the Meta Business account that owns your number. Meta bills you directly for conversations; EasyFlow adds nothing.',
+                        'Connect the Meta Business account that owns your number. Meta bills you directly for messages; EasyFlow adds nothing.',
                     )}
                 </CardDescription>
             </CardHeader>
