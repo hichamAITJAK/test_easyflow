@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import {
     MapPin,
     AlertCircle,
@@ -57,7 +57,13 @@ import {
 import { formatMoroccoPhoneForWhatsApp } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 import type { AgentOption } from '@/pages/orders/columns';
-import type { Order, SamePhoneOrder, WhatsAppMessageStatus } from '@/types';
+import { index as inbox } from '@/routes/inbox';
+import type {
+    Order,
+    PageProps,
+    SamePhoneOrder,
+    WhatsAppMessageStatus,
+} from '@/types';
 
 /** Mirrors App\Enums\WhatsAppMessageStatus, as the agent reads it. */
 const whatsappMessageStatusLabels: Record<WhatsAppMessageStatus, string> = {
@@ -385,6 +391,7 @@ export function OrderDetail({
     variant?: 'admin' | 'queue';
 }) {
     const { t } = useTranslation();
+    const { auth } = usePage<PageProps>().props;
 
     const isQueue = variant === 'queue';
     const digits = order.customer_phone?.replace(/[^\d+]/g, '');
@@ -811,6 +818,25 @@ export function OrderDetail({
                     <div className="mb-2 flex items-center gap-2 text-sm font-medium">
                         <WhatsAppIcon className="size-4 text-[#128C7E] dark:text-[#25D366]" />
                         {t('WhatsApp')}
+                        {/* Warehouse and delivery have no inbox. */}
+                        {[
+                            'admin',
+                            'account_manager',
+                            'confirmation_agent',
+                        ].includes(auth.user?.role ?? '') && (
+                            <Button
+                                asChild
+                                variant="outline"
+                                size="sm"
+                                className="ml-auto"
+                            >
+                                <Link
+                                    href={inbox({ query: { order: order.id } })}
+                                >
+                                    {t('Open chat')}
+                                </Link>
+                            </Button>
+                        )}
                     </div>
                     <ol className="space-y-2">
                         {order.whatsapp_messages?.map((message) => {

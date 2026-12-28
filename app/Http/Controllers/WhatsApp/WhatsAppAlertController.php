@@ -5,6 +5,7 @@ namespace App\Http\Controllers\WhatsApp;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\WhatsApp\Concerns\ResolvesWhatsAppAccount;
 use App\Models\WhatsAppAlert;
+use App\Models\WhatsAppChat;
 use App\Services\Connectivity\WhatsApp\WhatsAppCloudClient;
 use App\Support\PhoneNumber;
 use Illuminate\Http\RedirectResponse;
@@ -23,6 +24,8 @@ class WhatsAppAlertController extends Controller
     {
         $account = $this->account($request);
 
+        $chats = WhatsAppChat::where('whatsapp_account_id', $account?->id)->pluck('id', 'customer_phone_hash');
+
         return Inertia::render('whatsapp/requests', [
             'account' => $this->accountPayload($account),
             'accounts' => $this->switcher($request),
@@ -40,6 +43,7 @@ class WhatsAppAlertController extends Controller
                     'message' => $alert->message,
                     'phone' => PhoneNumber::format($alert->customer_phone) ?? $alert->customer_phone,
                     'whatsapp' => WhatsAppCloudClient::recipient($alert->customer_phone),
+                    'chat_id' => $chats[$alert->customer_phone_hash] ?? null,
                     'order_id' => $alert->order?->id,
                     'order_reference' => $alert->order?->reference,
                     'customer_name' => $alert->order?->customer_name,

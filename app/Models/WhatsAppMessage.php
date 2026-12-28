@@ -19,15 +19,23 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $business_id
  * @property int $whatsapp_account_id
+ * @property int|null $chat_id
  * @property int|null $order_id
  * @property int|null $template_id
  * @property int|null $automation_id
  * @property int|null $campaign_id
+ * @property int|null $sent_by the person who wrote it in the inbox
  * @property string $direction
  * @property string $customer_phone
  * @property string $customer_phone_hash
  * @property string $type
  * @property string|null $body
+ * @property string|null $media_id Meta's id of the customer's file
+ * @property string|null $media_state
+ * @property string|null $media_path
+ * @property string|null $media_mime
+ * @property int|null $media_size
+ * @property string|null $media_name
  * @property string|null $button_payload
  * @property string|null $meta_message_id
  * @property string|null $reply_to_meta_message_id
@@ -42,8 +50,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['business_id', 'whatsapp_account_id', 'order_id', 'template_id', 'automation_id', 'campaign_id', 'direction', 'customer_phone', 'customer_phone_hash', 'type', 'body', 'button_payload', 'meta_message_id', 'reply_to_meta_message_id', 'conversation_id', 'status', 'error', 'billing_category', 'billed', 'sent_at', 'delivered_at', 'read_at'])]
-#[Hidden(['customer_phone'])]
+#[Fillable(['business_id', 'whatsapp_account_id', 'chat_id', 'order_id', 'template_id', 'automation_id', 'campaign_id', 'sent_by', 'direction', 'customer_phone', 'customer_phone_hash', 'type', 'body', 'media_id', 'media_state', 'media_path', 'media_mime', 'media_size', 'media_name', 'button_payload', 'meta_message_id', 'reply_to_meta_message_id', 'conversation_id', 'status', 'error', 'billing_category', 'billed', 'sent_at', 'delivered_at', 'read_at'])]
+#[Hidden(['customer_phone', 'media_id', 'media_path', 'media_name'])]
 #[ScopedBy([BusinessScope::class])]
 class WhatsAppMessage extends Model
 {
@@ -53,10 +61,18 @@ class WhatsAppMessage extends Model
 
     public const INBOUND = 'in';
 
+    /** Where the customer's file stands: asked of Meta, here, or lost. */
+    public const MEDIA_PENDING = 'pending';
+
+    public const MEDIA_READY = 'ready';
+
+    public const MEDIA_FAILED = 'failed';
+
     protected function casts(): array
     {
         return [
             'customer_phone' => 'encrypted',
+            'media_name' => 'encrypted',
             'status' => WhatsAppMessageStatus::class,
             'billed' => 'boolean',
             'sent_at' => 'datetime',
@@ -69,6 +85,28 @@ class WhatsAppMessage extends Model
     public function account(): BelongsTo
     {
         return $this->belongsTo(WhatsAppAccount::class, 'whatsapp_account_id');
+    }
+
+    /** @return BelongsTo<WhatsAppChat, $this> */
+    public function chat(): BelongsTo
+    {
+        return $this->belongsTo(WhatsAppChat::class, 'chat_id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function sender(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sent_by');
+    }
+
+    /**
+     * The message this one answers, by Meta's id.
+     *
+     * @return BelongsTo<WhatsAppMessage, $this>
+     */
+    public function replyTo(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'reply_to_meta_message_id', 'meta_message_id');
     }
 
     /** @return BelongsTo<Order, $this> */

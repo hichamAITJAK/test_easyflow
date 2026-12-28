@@ -9,11 +9,13 @@ use App\Events\WhatsApp\WhatsAppInboundReceived;
 use App\Events\WhatsApp\WhatsAppMessageStatusChanged;
 use App\Events\WhatsApp\WhatsAppTemplateReviewed;
 use App\Jobs\WhatsApp\AnswerWhatsAppMessageJob;
+use App\Jobs\WhatsApp\FetchWhatsAppMediaJob;
 use App\Models\CustomerOptout;
 use App\Models\Order;
 use App\Models\OrderStatusEvent;
 use App\Models\WhatsAppAccount;
 use App\Models\WhatsAppCampaignRecipient;
+use App\Models\WhatsAppChat;
 use App\Models\WhatsAppMessage;
 use App\Models\WhatsAppTemplate;
 use App\Services\Connectivity\WhatsApp\WhatsAppCloudClient;
@@ -48,6 +50,7 @@ class WhatsAppInboundHandler
         private readonly WhatsAppButtonActions $buttons,
         private readonly WhatsAppAlertService $alerts,
         private readonly WhatsAppClock $clock,
+        private readonly WhatsAppChats $chats,
     ) {}
 
     /**
@@ -61,8 +64,11 @@ class WhatsAppInboundHandler
             $this->handleStatus($status);
         }
 
+        $names = array_column($value['contacts'] ?? [], 'profile', 'wa_id');
+
         foreach ($value['messages'] ?? [] as $message) {
-            $this->handleMessage($account, $message);
+            $name = $names[$message['from'] ?? '']['name'] ?? null;
+            $this->handleMessage($account, $message, is_string($name) ? $name : null);
         }
     }
 
@@ -149,7 +155,7 @@ class WhatsAppInboundHandler
     /**
      * @param  array<string, mixed>  $payload
      */
-    public function handleMessage(WhatsAppAccount $account, array $payload): void
+    public function handleMessage(WhatsAppAccount $account, array $payload, ?string $name = null): void
     {
         $metaId = (string) ($payload['id'] ?? '');
 
@@ -173,9 +179,13 @@ class WhatsAppInboundHandler
             ->where('customer_phone_hash', WhatsAppOptoutService::hash($phone))
             ->exists();
 
+        $chat = $this->chats->for($account, $phone);
+        $writtenAt = isset($payload['timestamp']) ? (int) $payload['timestamp'] : null;
+
         $message = WhatsAppMessage::withoutGlobalScopes()->create([
             'business_id' => $account->business_id,
             'whatsapp_account_id' => $account->id,
+            'chat_id' => $chat->id,
             'order_id' => $order?->id,
             'template_id' => $parent?->template_id,
             'campaign_id' => $recipient?->campaign_id,
@@ -184,11 +194,14 @@ class WhatsAppInboundHandler
             'customer_phone_hash' => $order->customer_phone_hash ?? WhatsAppOptoutService::hash($phone),
             'type' => $type,
             'body' => $body,
+            ...$this->media($payload),
             'button_payload' => $buttonPayload,
             'meta_message_id' => $metaId,
             'reply_to_meta_message_id' => $replyTo,
             'status' => WhatsAppMessageStatus::RECEIVED,
         ]);
+
+        $this->chats->received($chat, $message, $writtenAt !== null ? Carbon::createFromTimestamp($writtenAt) : null, $name);
 
         $this->markRead($account, $metaId);
 
@@ -203,7 +216,7 @@ class WhatsAppInboundHandler
             $this->optOut($account, $recipient, $phone, $language);
         } elseif ($buttonPayload === null) {
             $this->saveLocation($account, $order, $payload, $phone);
-            $this->answerMessage($account, $message, isset($payload['timestamp']) ? (int) $payload['timestamp'] : null, $isFirst);
+            $this->answerMessage($account, $chat, $message, $writtenAt, $isFirst);
         }
 
         if ($buttonPayload !== null) {
@@ -215,6 +228,7 @@ class WhatsAppInboundHandler
         }
 
         WhatsAppInboundReceived::dispatch($message);
+        $this->fetchMedia($message);
     }
 
     /**
@@ -247,7 +261,7 @@ class WhatsAppInboundHandler
     /**
      * Start the automation this message asks for, if any (PRD 13.6).
      */
-    private function answerMessage(WhatsAppAccount $account, WhatsAppMessage $message, ?int $writtenAt, bool $isFirst): void
+    private function answerMessage(WhatsAppAccount $account, WhatsAppChat $chat, WhatsAppMessage $message, ?int $writtenAt, bool $isFirst): void
     {
         // Meta delivers late after an outage: past 24 hours a free text is
         // refused, and the customer has long moved on.
@@ -256,7 +270,7 @@ class WhatsAppInboundHandler
         }
 
         // A person is on it: the bot stays out.
-        if ($this->alerts->isPaused($account->business_id, $message->customer_phone)) {
+        if ($chat->botPaused() || $this->alerts->isPaused($account->business_id, $message->customer_phone)) {
             return;
         }
 
@@ -503,8 +517,46 @@ class WhatsAppInboundHandler
                 default => ['interactive', null, null],
             },
             'location' => ['location', null, null],
+            'reaction' => ['reaction', $payload['reaction']['emoji'] ?? null, null],
             default => [$type, $payload[$type]['caption'] ?? null, null],
         };
+    }
+
+    /**
+     * The file a message carries, to be copied from Meta by a job.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, string>
+     */
+    private function media(array $payload): array
+    {
+        $type = (string) ($payload['type'] ?? '');
+        $id = in_array($type, WhatsAppMediaStore::TYPES, true) ? ($payload[$type]['id'] ?? null) : null;
+
+        if (! is_scalar($id) || (string) $id === '') {
+            return [];
+        }
+
+        return array_filter([
+            'media_id' => (string) $id,
+            'media_state' => WhatsAppMessage::MEDIA_PENDING,
+            'media_mime' => mb_substr((string) ($payload[$type]['mime_type'] ?? ''), 0, 100),
+            'media_name' => mb_substr((string) ($payload[$type]['filename'] ?? ''), 0, 200),
+        ]);
+    }
+
+    /** Last, and never in the way: the customer's answer matters more. */
+    private function fetchMedia(WhatsAppMessage $message): void
+    {
+        if ($message->media_id === null) {
+            return;
+        }
+
+        try {
+            FetchWhatsAppMediaJob::dispatch($message->id);
+        } catch (Throwable $e) {
+            Log::warning("WhatsApp media of message #{$message->id} not fetched: ".get_class($e));
+        }
     }
 
     private function markRead(WhatsAppAccount $account, string $metaId): void

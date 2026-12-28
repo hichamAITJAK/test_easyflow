@@ -7,11 +7,8 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { useActiveNavItem } from '@/hooks/use-active-nav-item';
+import { useNavCounts } from '@/hooks/use-nav-counts';
 import { useTranslation } from '@/hooks/use-translation';
-import {
-    useMessagesUnread,
-    useMessagesUnreadSync,
-} from '@/lib/messages-unread';
 import type { NavGroup, NavItem } from '@/types';
 
 /** Section order in the sidebar. */
@@ -22,14 +19,8 @@ export function NavMain({ items = [] }: { items: NavItem[] }) {
 
     const isActive = useActiveNavItem(items);
 
-    // Messages waiting, for whoever has the Messages link.
-    const counted = (item: NavItem) =>
-        item.badge === 'messages' || item.badge === 'messages-all';
-    useMessagesUnreadSync(
-        items.some(counted),
-        items.some((item) => item.badge === 'messages-all'),
-    );
-    const unread = useMessagesUnread();
+    // Messages and customer chats waiting, beside their links.
+    const countOf = useNavCounts(items);
 
     const sections = GROUPS.map((group) => ({
         group,
@@ -68,18 +59,19 @@ export function NavMain({ items = [] }: { items: NavItem[] }) {
                                                 <item.icon className="size-4" />
                                                 {/* Collapsed to icons, a dot says
                                                     there is something waiting. */}
-                                                {counted(item) &&
-                                                    unread > 0 && (
-                                                        <span className="absolute -top-1 -right-1 hidden size-2 rounded-full bg-[#F2602F] group-data-[collapsible=icon]:block" />
-                                                    )}
+                                                {countOf(item) > 0 && (
+                                                    <span className="absolute -top-1 -right-1 hidden size-2 rounded-full bg-[#F2602F] group-data-[collapsible=icon]:block" />
+                                                )}
                                             </span>
                                         )}
                                         <span className="truncate">
                                             {t(item.title)}
                                         </span>
-                                        {counted(item) && unread > 0 && (
+                                        {countOf(item) > 0 && (
                                             <span className="ml-auto flex h-[18px] min-w-[18px] flex-none items-center justify-center rounded-full bg-[#F2602F] px-1.5 text-[10px] leading-none font-bold text-white tabular-nums group-data-[collapsible=icon]:hidden">
-                                                {unread > 99 ? '99+' : unread}
+                                                {countOf(item) > 99
+                                                    ? '99+'
+                                                    : countOf(item)}
                                                 <span className="sr-only">
                                                     {' '}
                                                     {t('unread messages')}

@@ -1,6 +1,6 @@
 import { Head } from '@inertiajs/react';
 import { MessagesSquare, Plus, WifiOff } from 'lucide-react';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Heading from '@/components/heading';
 import { ConversationList } from '@/components/messages/conversation-list';
 import { NewConversationDialog } from '@/components/messages/new-conversation-dialog';
@@ -14,6 +14,7 @@ import {
     EmptyMedia,
     EmptyTitle,
 } from '@/components/ui/empty';
+import { useFillHeight } from '@/hooks/use-fill-height';
 import { useMessages } from '@/hooks/use-messages';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
@@ -63,49 +64,8 @@ export function MessagesBoard({
         wide,
     });
     const [choosing, setChoosing] = useState(false);
-    const frame = useRef<HTMLDivElement>(null);
 
-    // The chat fills what is left of the screen between the shell's
-    // header and, on an agent's phone, the menu bar at the bottom.
-    // Neither is the same for everyone (a sidebar for the admin, a top
-    // menu for agents, other shells for platform staff), so both are
-    // measured, not assumed.
-    useLayoutEffect(() => {
-        const element = frame.current;
-
-        if (!element) {
-            return;
-        }
-
-        const fit = () => {
-            const top = Math.max(
-                0,
-                Math.round(
-                    element.getBoundingClientRect().top + window.scrollY,
-                ),
-            );
-
-            const bar = document.querySelector('[data-bottom-bar]');
-            const bottom = bar
-                ? Math.round(bar.getBoundingClientRect().height)
-                : 0;
-            // The layout keeps room under every page for that bar; this
-            // page ends exactly at it, so give the room back.
-            const reserved = element.parentElement
-                ? parseFloat(
-                      getComputedStyle(element.parentElement).paddingBottom,
-                  ) || 0
-                : 0;
-
-            element.style.height = `calc(100dvh - ${top + bottom}px)`;
-            element.style.marginBottom = reserved ? `-${reserved}px` : '';
-        };
-
-        fit();
-        window.addEventListener('resize', fit);
-
-        return () => window.removeEventListener('resize', fit);
-    }, []);
+    const frame = useFillHeight();
 
     const { thread } = chat;
 

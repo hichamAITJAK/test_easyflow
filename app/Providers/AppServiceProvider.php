@@ -7,6 +7,7 @@ use App\Interfaces\PushNotifierInterface;
 use App\Models\User;
 use App\Services\Connectivity\Expo\ExpoPushNotifier;
 use App\Services\Connectivity\Expo\NullPushNotifier;
+use App\Services\Operations\WhatsApp\WhatsAppInbox;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Client\Factory as HttpFactory;
@@ -185,6 +186,10 @@ class AppServiceProvider extends ServiceProvider
             [UserRole::SUPER_ADMIN, UserRole::ADMIN, UserRole::ACCOUNT_MANAGER, UserRole::CONFIRMATION_AGENT, UserRole::FULFILMENT_AGENT, UserRole::DELIVERY_GUY],
             true,
         ));
+
+        // The inbox: customers' WhatsApp chats. Which ones is
+        // WhatsAppInbox's to say.
+        Gate::define('use-inbox', fn (User $user): bool => in_array($user->role, WhatsAppInbox::ROLES, true));
 
         // An account manager's own space: his businesses, the dashboard
         // across them and what the platform owes him.

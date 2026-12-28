@@ -198,7 +198,10 @@ class WhatsAppAccountService
             $account->automations()->withoutGlobalScopes()->update(['is_active' => false]);
             $wasDefault = $account->is_default;
             $businessId = $account->business_id;
+            // The rows go by cascade; the customers' files would stay behind.
+            $files = $account->messages()->withoutGlobalScopes()->whereNotNull('media_path')->pluck('media_path')->all();
             $account->delete();
+            DB::afterCommit(fn () => app(WhatsAppMediaStore::class)->delete(array_values($files)));
 
             if ($wasDefault) {
                 WhatsAppAccount::withoutGlobalScopes()

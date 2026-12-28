@@ -1018,10 +1018,36 @@ changes carry no agent id and earn no commission).
 - `whatsapp_messages.billing_category` and `billed` keep what Meta's
   status webhook says; without it the category's price is assumed.
 
-### 13.12 Open items
+### 13.12 Inbox
+
+The customers' WhatsApp chats, in the main menu (`/inbox`) with a count of
+unread chats. One chat per customer and number (`whatsapp_chats`), read and
+answered by the team together: read by one is read for all.
+
+- **Who sees what**: the admin and the account manager see every chat; a
+  confirmation agent sees the customers of the orders assigned to them;
+  the other roles have no inbox.
+- **List**: customers who wrote, newest first. One who only received
+  automatic messages is found by searching (name, phone, order). Campaign
+  messages do not move a chat up.
+- **Answering**: text, or a photo (JPG, PNG), within 24 hours of the
+  customer's last message. After that only an approved template, filled
+  in from the customer's latest order; no marketing template to someone
+  who opted out. Each answer keeps who wrote it (`sent_by`).
+- **Bot**: when a person answers, keyword automations stay out of that
+  chat for 24 hours. The chat's menu stops or restarts them.
+- **Files**: photos, voice messages, videos and documents customers send
+  are copied from Meta by a queued job to the private disk
+  (`whatsapp/{business}`), served only to people who may read the chat.
+  Unlinking a number or a customer's erasure request deletes them.
+- Names and phones are encrypted. The page asks for news every 5 seconds,
+  like Messages; there is no live connection.
+
+### 13.13 Open items
 
 - Final default templates' wording (AR/FR) and which is pre-enabled.
 - The no-reply window default before the order returns to agents.
 - Whether `Edit requested` creates a distinct confirmation status or a
   queue flag only (this spec assumes a flag).
 - Daraja/local alternatives are out of scope; Cloud API only.
+- How long customers' photos and voice messages are kept: no limit today.

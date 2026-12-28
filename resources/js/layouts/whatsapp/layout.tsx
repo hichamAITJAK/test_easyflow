@@ -11,6 +11,7 @@ import {
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn, toUrl } from '@/lib/utils';
+import { index as inboxIndex } from '@/routes/inbox';
 import { index as numbersIndex } from '@/routes/whatsapp';
 import { index as automationsIndex } from '@/routes/whatsapp/automations';
 import { index as campaignsIndex } from '@/routes/whatsapp/campaigns';
@@ -23,6 +24,8 @@ const tabs: (NavItem & { needsNumber?: boolean })[] = [
     { title: 'Numbers', href: numbersIndex() },
     { title: 'Templates', href: templatesIndex(), needsNumber: true },
     { title: 'Automations', href: automationsIndex(), needsNumber: true },
+    // Its own page in the main menu: agents use it, not this section.
+    { title: 'Inbox', href: inboxIndex(), needsNumber: true },
     { title: 'Requests', href: requestsIndex(), needsNumber: true },
     { title: 'Campaigns', href: campaignsIndex(), needsNumber: true },
     { title: 'Usage', href: usageIndex(), needsNumber: true },

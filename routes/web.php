@@ -12,6 +12,7 @@ use App\Http\Controllers\DeliveryCouriers\DeliveryCourrierConnectionController;
 use App\Http\Controllers\Finance\CashTrackingController;
 use App\Http\Controllers\Fulfillment\FulfillmentWebController;
 use App\Http\Controllers\Fulfillment\LocalDeliveryController;
+use App\Http\Controllers\Inbox\InboxController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\Manager\DashboardController as ManagerDashboardController;
 use App\Http\Controllers\Manager\PortfolioController as ManagerPortfolioController;
@@ -415,6 +416,23 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
     // this group: the super admin and an account manager with no business
     // open use them too.
     Route::get('messages', [MessageController::class, 'index'])->middleware('can:use-messages')->name('messages.index');
+
+    // The inbox: customers' WhatsApp chats (PRD 13.12). The page, then
+    // JSON; files are served from the private disk, never from a public
+    // folder. WhatsAppInbox decides who reads which chat.
+    Route::prefix('inbox')->name('inbox.')->middleware('can:use-inbox')->group(function () {
+        Route::get('/', [InboxController::class, 'index'])->name('index');
+        Route::get('/feed', [InboxController::class, 'feed'])->name('feed');
+        Route::get('/unread', [InboxController::class, 'unread'])->name('unread');
+        Route::get('/chats/{chat}', [InboxController::class, 'thread'])->name('thread');
+        Route::post('/chats/{chat}/send', [InboxController::class, 'send'])->middleware('throttle:60,1')->name('send');
+        Route::get('/chats/{chat}/templates', [InboxController::class, 'templates'])->name('templates');
+        Route::post('/chats/{chat}/templates', [InboxController::class, 'sendTemplate'])->middleware('throttle:30,1')->name('templates.send');
+        Route::post('/chats/{chat}/bot', [InboxController::class, 'bot'])->name('bot');
+        Route::post('/chats/{chat}/unread', [InboxController::class, 'markUnread'])->name('mark-unread');
+        Route::get('/media/{message}', [InboxController::class, 'media'])->name('media');
+        Route::post('/media/{message}', [InboxController::class, 'fetchMedia'])->middleware('throttle:30,1')->name('media.fetch');
+    });
 
     Route::prefix('customers')->name('customers.')->middleware('can:use-operations-app')->group(function () {
         Route::get('/', [CustomerController::class, 'index'])->name('index');

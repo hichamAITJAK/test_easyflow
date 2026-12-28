@@ -138,6 +138,8 @@ export type WhatsAppRequest = {
     message: string | null;
     phone: string;
     whatsapp: string;
+    /** Their chat in the inbox. */
+    chat_id: number | null;
     order_id: number | null;
     order_reference: string | null;
     customer_name: string | null;

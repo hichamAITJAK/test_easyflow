@@ -9,6 +9,8 @@ use App\Models\Order;
 use App\Models\Store;
 use App\Models\WhatsAppAutomationRun;
 use App\Models\WhatsAppCampaignRecipient;
+use App\Services\Operations\WhatsApp\WhatsAppChats;
+use App\Services\Operations\WhatsApp\WhatsAppMediaStore;
 use App\Services\Operations\WhatsApp\WhatsAppOptoutService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -71,7 +73,9 @@ class HandleCustomerRedactJob implements ShouldQueue
         $redactedCustomers = 0;
         $redactedBlacklistEntries = 0;
 
-        DB::transaction(function () use ($phone, $phoneHash, &$redactedOrders, &$redactedCustomers, &$redactedBlacklistEntries): void {
+        $files = [];
+
+        DB::transaction(function () use ($phone, $phoneHash, &$files, &$redactedOrders, &$redactedCustomers, &$redactedBlacklistEntries): void {
             $redactedOrders = Order::withoutGlobalScopes()
                 ->where('store_id', $this->store->id)
                 ->where('customer_phone_hash', $phoneHash)
@@ -119,6 +123,7 @@ class HandleCustomerRedactJob implements ShouldQueue
                     ->where('business_id', $this->store->business_id)
                     ->where('customer_phone_hash', WhatsAppOptoutService::hash($phone))
                     ->update(['customer_phone_hash' => null]);
+                $files = app(WhatsAppChats::class)->erase($this->store->business_id, $phone);
             }
 
             // Blacklist entries are kept rather than deleted: erasing them
@@ -134,6 +139,8 @@ class HandleCustomerRedactJob implements ShouldQueue
                     'notes' => null,
                 ]);
         });
+
+        app(WhatsAppMediaStore::class)->delete($files);
 
         Log::info('Shopify customers/redact completed.', [
             'store_id' => $this->store->id,

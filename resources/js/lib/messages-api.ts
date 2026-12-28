@@ -43,7 +43,8 @@ function csrfToken(): string {
     return match ? decodeURIComponent(match[1]) : '';
 }
 
-async function call<T>(
+/** Shared with the customers' inbox (lib/inbox-api.ts). */
+export async function call<T>(
     url: string,
     init: { body?: FormData | Record<string, unknown>; signal?: AbortSignal },
 ): Promise<T> {

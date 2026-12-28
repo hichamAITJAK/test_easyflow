@@ -4,11 +4,8 @@ import type { LucideIcon } from 'lucide-react';
 import { useSidebar } from '@/components/ui/sidebar';
 import { getVisibleNavItems } from '@/config/nav-items';
 import { useActiveNavItem } from '@/hooks/use-active-nav-item';
+import { useNavCounts } from '@/hooks/use-nav-counts';
 import { useTranslation } from '@/hooks/use-translation';
-import {
-    useMessagesUnread,
-    useMessagesUnreadSync,
-} from '@/lib/messages-unread';
 import { cn } from '@/lib/utils';
 import type { PageProps } from '@/types';
 
@@ -38,10 +35,11 @@ export function AppBottomBar() {
     const tabs = items.filter((item) => item.title in TABS);
 
     // The full menu keeps the count on desktop; here it is closed.
-    useMessagesUnreadSync(
-        isMobile && tabs.some((item) => item.badge === 'messages'),
-    );
-    const unread = useMessagesUnread();
+    const countOf = useNavCounts(items, isMobile);
+    // What waits behind "More": the pages without a tab of their own.
+    const behindMore = items
+        .filter((item) => !tabs.includes(item))
+        .reduce((sum, item) => sum + countOf(item), 0);
 
     return (
         <nav
@@ -65,7 +63,7 @@ export function AppBottomBar() {
                             <TabIcon
                                 icon={item.icon}
                                 active={active}
-                                count={item.badge === 'messages' ? unread : 0}
+                                count={countOf(item)}
                             />
                         )}
                         <TabLabel active={active}>
@@ -82,7 +80,11 @@ export function AppBottomBar() {
                 className={TAB_CLASS}
             >
                 {/* Lit when the current page is only in the full menu. */}
-                <TabIcon icon={Menu} active={!tabs.some(isActive)} />
+                <TabIcon
+                    icon={Menu}
+                    active={!tabs.some(isActive)}
+                    count={behindMore}
+                />
                 <TabLabel active={!tabs.some(isActive)}>{t('More')}</TabLabel>
             </button>
         </nav>

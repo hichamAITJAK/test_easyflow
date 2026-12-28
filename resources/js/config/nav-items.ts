@@ -1,6 +1,7 @@
 import {
     Banknote,
     Calculator,
+    Inbox,
     LayoutGrid,
     MessageCircleMore,
     MessagesSquare,
@@ -28,6 +29,7 @@ import {
     index as fulfillmentIndex,
     local as fulfillmentLocal,
 } from '@/routes/fulfillment';
+import { index as inboxIndex } from '@/routes/inbox';
 import { index as messagesIndex } from '@/routes/messages';
 import { index as ordersIndex } from '@/routes/orders';
 import { index as parcelsIndex } from '@/routes/parcels';
@@ -49,6 +51,12 @@ export const mainNavItems: NavItem[] = [
         title: 'Orders',
         href: ordersIndex(),
         icon: ShoppingCart,
+    },
+    {
+        title: 'Inbox',
+        href: inboxIndex(),
+        icon: Inbox,
+        badge: 'inbox',
     },
     {
         title: 'Parcels',
@@ -161,6 +169,8 @@ export const navItemRoles: Partial<Record<string, UserRole[]>> = {
         'account_manager',
         'confirmation_agent',
     ],
+    // Customers' WhatsApp chats: an agent sees those of their own orders.
+    Inbox: ['admin', 'account_manager', 'confirmation_agent'],
     // The people who talk to customers, and the admin.
     Commissions: [
         'super_admin',

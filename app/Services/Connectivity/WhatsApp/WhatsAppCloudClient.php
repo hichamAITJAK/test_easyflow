@@ -6,6 +6,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
+use RuntimeException;
 
 /**
  * WhatsAppCloudClient — the single entry point for Meta's WhatsApp Cloud
@@ -243,6 +244,66 @@ class WhatsAppCloudClient
             'type' => 'text',
             'text' => ['preview_url' => false, 'body' => $body],
         ]);
+    }
+
+    /**
+     * A photo already uploaded with uploadMedia().
+     *
+     * @throws RequestException|ConnectionException
+     */
+    public function sendImage(string $phoneNumberId, string $to, string $mediaId, ?string $caption): string
+    {
+        return $this->sendMessage($phoneNumberId, $to, [
+            'type' => 'image',
+            'image' => array_filter(['id' => $mediaId, 'caption' => $caption]),
+        ]);
+    }
+
+    /**
+     * Hand Meta a file to send; returns its media id.
+     *
+     * @throws RequestException|ConnectionException
+     */
+    public function uploadMedia(string $phoneNumberId, string $contents, string $mime): string
+    {
+        $extension = $mime === 'image/png' ? 'png' : 'jpg';
+
+        $id = (string) $this->http()
+            ->attach('file', $contents, "photo.{$extension}", ['Content-Type' => $mime])
+            ->post("/{$phoneNumberId}/media", ['messaging_product' => 'whatsapp', 'type' => $mime])
+            ->throw()
+            ->json('id');
+
+        return $id !== '' ? $id : throw new RuntimeException('Meta did not accept the photo.');
+    }
+
+    /**
+     * Where a customer's file can be downloaded, for the next five minutes.
+     *
+     * @return array{url?: string, mime_type?: string, file_size?: int}
+     *
+     * @throws RequestException|ConnectionException
+     */
+    public function media(string $mediaId): array
+    {
+        return $this->http()->get("/{$mediaId}")->throw()->json();
+    }
+
+    /**
+     * Save a file from the address media() gave. The token goes along, so
+     * only to Meta's own hosts.
+     *
+     * @throws RequestException|ConnectionException
+     */
+    public function download(string $url, string $to): void
+    {
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+
+        if (parse_url($url, PHP_URL_SCHEME) !== 'https' || preg_match('/(^|\.)(fbsbx\.com|facebook\.com|fbcdn\.net|whatsapp\.net)$/', $host) !== 1) {
+            throw new RuntimeException('Unexpected WhatsApp media address.');
+        }
+
+        Http::withToken((string) $this->accessToken)->timeout(40)->sink($to)->get($url)->throw();
     }
 
     /**

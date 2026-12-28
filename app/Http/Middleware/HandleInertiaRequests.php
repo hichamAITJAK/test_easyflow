@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Enums\UserRole;
 use App\Models\Business;
 use App\Services\Operations\Messages\TeamChat;
+use App\Services\Operations\WhatsApp\WhatsAppInbox;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Middleware;
@@ -53,6 +54,8 @@ class HandleInertiaRequests extends Middleware
             // The same across every business, for the account manager's
             // own menu and the super admin's. Null for everyone else.
             'messagesUnreadAll' => fn () => $this->messagesUnreadAll($request),
+            // Customer chats waiting for an answer, for the same menu.
+            'inboxUnread' => fn () => $request->user() ? app(WhatsAppInbox::class)->unread($request->user()) : 0,
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'toast' => fn () => Inertia::getFlashed($request)['toast'] ?? null,
             'locale' => app()->getLocale(),

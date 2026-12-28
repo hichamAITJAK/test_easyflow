@@ -275,7 +275,7 @@ class WhatsAppCampaignSender
             // When Meta answered with a refusal nothing was sent, so these
             // people can be tried again after a resume. A timeout may have
             // gone through and is left as failed.
-            $this->failures[$campaign->id][$recipient->id] = str_starts_with((string) $message->error, 'HTTP request returned');
+            $this->failures[$campaign->id][$recipient->id] = str_contains((string) $message->error, 'HTTP request returned');
 
             if (count($this->failures[$campaign->id]) >= self::MAX_FAILURES) {
                 WhatsAppCampaignRecipient::withoutGlobalScopes()

@@ -6,11 +6,14 @@ use App\Enums\WhatsAppMessageStatus;
 use App\Models\Order;
 use App\Models\WhatsAppAccount;
 use App\Models\WhatsAppCampaign;
+use App\Models\WhatsAppChat;
 use App\Models\WhatsAppMessage;
 use App\Models\WhatsAppTemplate;
 use App\Services\Connectivity\WhatsApp\WhatsAppCloudClient;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 /**
@@ -20,7 +23,10 @@ use Throwable;
  */
 class WhatsAppMessenger
 {
-    public function __construct(private readonly WhatsAppTemplateService $templates) {}
+    public function __construct(
+        private readonly WhatsAppTemplateService $templates,
+        private readonly WhatsAppChats $chats,
+    ) {}
 
     /**
      * Whether this confirmation request is the first for a new order: the
@@ -98,9 +104,58 @@ class WhatsAppMessenger
         ));
     }
 
-    public function sendText(WhatsAppAccount $account, ?Order $order, string $phone, string $body, ?int $automationId = null): WhatsAppMessage
+    /**
+     * A template a person picked in the inbox, for the customer's order
+     * when there is one. Without it the buttons carry nothing to act on.
+     */
+    public function sendChatTemplate(WhatsAppChat $chat, WhatsAppAccount $account, WhatsAppTemplate $template, ?Order $order, int $sentBy): WhatsAppMessage
     {
-        $message = $this->log($account, $order, $phone, ['type' => 'text', 'body' => $body, 'automation_id' => $automationId]);
+        $values = $order !== null ? $this->templates->valuesFor($order) : [];
+
+        $message = $this->log($account, $order, $chat->customer_phone, [
+            'template_id' => $template->id,
+            'sent_by' => $sentBy,
+            'type' => 'template',
+            'body' => $this->templates->render($template->body, $values),
+        ]);
+
+        return $this->deliver($message, fn (WhatsAppCloudClient $client): string => $client->sendTemplate(
+            $account->phone_number_id,
+            WhatsAppCloudClient::recipient($chat->customer_phone),
+            WhatsAppTemplateService::metaName($template->name),
+            $template->language,
+            $this->templates->sendComponents($template, $values, $order === null ? 'chat:' : null),
+        ));
+    }
+
+    /**
+     * A photo a person sends from the inbox, already on the private disk.
+     *
+     * @param  array{path: string, mime: string, size: int}  $photo
+     */
+    public function sendPhoto(WhatsAppChat $chat, WhatsAppAccount $account, array $photo, ?string $caption, int $sentBy): WhatsAppMessage
+    {
+        $message = $this->log($account, null, $chat->customer_phone, [
+            'sent_by' => $sentBy,
+            'type' => 'image',
+            'body' => $caption,
+            'media_state' => WhatsAppMessage::MEDIA_READY,
+            'media_path' => $photo['path'],
+            'media_mime' => $photo['mime'],
+            'media_size' => $photo['size'],
+        ]);
+
+        return $this->deliver($message, fn (WhatsAppCloudClient $client): string => $client->sendImage(
+            $account->phone_number_id,
+            WhatsAppCloudClient::recipient($chat->customer_phone),
+            $client->uploadMedia($account->phone_number_id, (string) Storage::disk(WhatsAppMediaStore::DISK)->get($photo['path']), $photo['mime']),
+            $caption,
+        ));
+    }
+
+    public function sendText(WhatsAppAccount $account, ?Order $order, string $phone, string $body, ?int $automationId = null, ?int $sentBy = null): WhatsAppMessage
+    {
+        $message = $this->log($account, $order, $phone, ['type' => 'text', 'body' => $body, 'automation_id' => $automationId, 'sent_by' => $sentBy]);
 
         return $this->deliver($message, fn (WhatsAppCloudClient $client): string => $client->sendText(
             $account->phone_number_id,
@@ -145,9 +200,12 @@ class WhatsAppMessenger
      */
     private function log(WhatsAppAccount $account, ?Order $order, string $phone, array $attributes): WhatsAppMessage
     {
-        return WhatsAppMessage::withoutGlobalScopes()->create([
+        $chat = $this->chats->for($account, $phone);
+
+        $message = WhatsAppMessage::withoutGlobalScopes()->create([
             'business_id' => $account->business_id,
             'whatsapp_account_id' => $account->id,
+            'chat_id' => $chat->id,
             'order_id' => $order?->id,
             'direction' => WhatsAppMessage::OUTBOUND,
             'customer_phone' => $phone,
@@ -155,6 +213,19 @@ class WhatsAppMessenger
             'status' => WhatsAppMessageStatus::QUEUED,
             ...$attributes,
         ]);
+
+        $this->chats->sent($chat, $message);
+
+        return $message;
+    }
+
+    /** With Meta's error number in front, which says what to do about it. */
+    private function reason(Throwable $e): string
+    {
+        $code = $e instanceof RequestException ? $e->response->json('error.code') : null;
+        $line = rtrim(strtok($e->getMessage(), "\n") ?: get_class($e), ': ');
+
+        return is_int($code) ? "(#{$code}) {$line}" : $line;
     }
 
     /**
@@ -177,7 +248,7 @@ class WhatsAppMessenger
             // customer, so only the first line of the error is kept.
             $message->forceFill([
                 'status' => WhatsAppMessageStatus::FAILED,
-                'error' => mb_substr(strtok($e->getMessage(), "\n") ?: get_class($e), 0, 500),
+                'error' => mb_substr($this->reason($e), 0, 500),
             ])->save();
 
             Log::warning("WhatsApp send failed for message #{$message->id} (order #{$message->order_id}): ".get_class($e));

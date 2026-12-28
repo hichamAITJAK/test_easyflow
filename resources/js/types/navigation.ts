@@ -18,7 +18,8 @@ export type NavItem = {
     /**
      * A live count beside the link: messages waiting to be read, in the
      * business one is working in or, with 'messages-all', in all of them
-     * (the account manager's own menu, the super admin's).
+     * (the account manager's own menu, the super admin's). 'inbox'
+     * counts the customers' WhatsApp chats nobody has read.
      */
-    badge?: 'messages' | 'messages-all';
+    badge?: 'messages' | 'messages-all' | 'inbox';
 };

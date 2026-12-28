@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { BotOff, Check, MessagesSquare, Phone } from 'lucide-react';
 import { WhatsAppIcon } from '@/components/icons/whatsapp-icon';
 import { OrderLink } from '@/components/orders/order-link';
@@ -14,6 +14,7 @@ import {
 import { useTranslation } from '@/hooks/use-translation';
 import WhatsAppLayout from '@/layouts/whatsapp/layout';
 import { formatDateTime } from '@/lib/format';
+import { index as inbox } from '@/routes/inbox';
 import { resolve } from '@/routes/whatsapp/requests';
 import type {
     WhatsAppAccount,
@@ -137,14 +138,25 @@ export default function WhatsAppRequests({
                                     </a>
                                 </Button>
                                 <Button asChild variant="outline" size="sm">
-                                    <a
-                                        href={`https://wa.me/${alert.whatsapp}`}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                    >
-                                        <WhatsAppIcon className="size-4" />
-                                        {t('Write')}
-                                    </a>
+                                    {alert.chat_id ? (
+                                        <Link
+                                            href={inbox({
+                                                query: { chat: alert.chat_id },
+                                            })}
+                                        >
+                                            <WhatsAppIcon className="size-4" />
+                                            {t('Open chat')}
+                                        </Link>
+                                    ) : (
+                                        <a
+                                            href={`https://wa.me/${alert.whatsapp}`}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                        >
+                                            <WhatsAppIcon className="size-4" />
+                                            {t('Write')}
+                                        </a>
+                                    )}
                                 </Button>
                                 <Button
                                     type="button"

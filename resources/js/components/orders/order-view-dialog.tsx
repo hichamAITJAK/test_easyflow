@@ -72,6 +72,7 @@ import {
 import { formatMoroccoPhoneForWhatsApp } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 import type { AgentOption } from '@/pages/orders/columns';
+import { index as inbox } from '@/routes/inbox';
 import type { Order, OrderConfirmationStatus, PageProps } from '@/types';
 
 type OrderAction = (order: Order) => void;
@@ -279,7 +280,17 @@ export function OrderViewDialog({
             ? t('Own delivery · :name', { name: current.delivery_guy.name })
             : null);
 
+    const chats =
+        (current.whatsapp_messages?.length ?? 0) > 0 &&
+        ['admin', 'account_manager', 'confirmation_agent'].includes(
+            auth.user?.role ?? '',
+        );
+
     const menu = [
+        chats && {
+            label: t('Open WhatsApp chat'),
+            run: () => router.visit(inbox({ query: { order: current.id } })),
+        },
         onEdit &&
             editable && {
                 label: t('Edit order'),
