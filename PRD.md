@@ -82,31 +82,7 @@ into detailed use cases in section 6.
 11. **Order status overview** — cross-store, all-status visibility for owners/managers
 12. **Fulfillment** — warehouse-side scan-driven parcel handling
 13. **Test orders** — isolated order flow for internal testing, with no side effects
-14. **Reviews** — what happy customers sent, kept against the product as
-    proof and as material for ads. Internal only, never shown to customers.
-    - Four kinds: `screenshot` (one or several images of a chat, 5 MB
-      each), `voice` (one audio file, 10 MB), `video` (one clip of 10
-      seconds at most) and `text` (the customer's words, 2,000 characters).
-    - A review belongs to one product. The order is optional; when the
-      review starts from an order it fills in the customer and limits the
-      choice to that order's products.
-    - Optional details: customer name and city, source (WhatsApp by
-      default), a short transcript, an internal note, and whether the
-      customer agreed to be used in ads.
-    - Confirmation agents and admins add and delete (`manage-reviews`).
-      No approval step, no commission. Deleting removes the files too.
-    - Adding from the Reviews page asks for the store first, then lists
-      that store's products (plus the products added by hand, which
-      belong to no store). A confirmation agent is offered only the
-      stores assigned to him, and the server refuses a product outside
-      them unless it is a product of an order of his own.
-    - Files live on the private disk under a random name and are served
-      only through `ReviewController::file`, to the review's own business:
-      a chat screenshot shows the customer's name, number and photo.
-    - Screens: the Reviews page (a gallery of cards with kind tabs and
-      filters), the Add review popup (also opened from an order), and the
-      review details popup (zoom, players, edit details, delete).
-15. **Messages** — conversations between two people. Never a group.
+14. **Messages** — conversations between two people. Never a group.
     The rules live in `TeamChat`.
     - Who talks to whom: the admin with everyone in his team; team
       members (confirmation, fulfilment, delivery) with each other; the

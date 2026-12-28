@@ -21,7 +21,6 @@ use App\Http\Controllers\Orders\ParcelController;
 use App\Http\Controllers\Products\ProductController;
 use App\Http\Controllers\Products\ProductInventoryController;
 use App\Http\Controllers\Reports\ReportController;
-use App\Http\Controllers\Reviews\ReviewController;
 use App\Http\Controllers\Settlements\CourierSettlementController;
 use App\Http\Controllers\Stores\LightfunnelsConnectionController;
 use App\Http\Controllers\Stores\ShopifyConnectionController;
@@ -410,17 +409,6 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
             Route::post('/image', [ProductController::class, 'uploadImage'])->name('image');
             Route::delete('/{product}', [ProductController::class, 'destroy'])->name('destroy');
         });
-    });
-
-    // Customer reviews: what happy customers sent, kept against each
-    // product as proof and as material for ads. Files are served through
-    // the controller, never from a public folder.
-    Route::prefix('reviews')->name('reviews.')->middleware('can:manage-reviews')->group(function () {
-        Route::get('/', [ReviewController::class, 'index'])->name('index');
-        Route::post('/', [ReviewController::class, 'store'])->name('store');
-        Route::get('/files/{reviewFile}', [ReviewController::class, 'file'])->name('files.show');
-        Route::patch('/{review}', [ReviewController::class, 'update'])->name('update');
-        Route::delete('/{review}', [ReviewController::class, 'destroy'])->name('destroy');
     });
 
     // The Messages page of a business. Its JSON calls are below, outside

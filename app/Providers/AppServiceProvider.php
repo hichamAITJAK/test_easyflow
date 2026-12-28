@@ -178,14 +178,6 @@ class AppServiceProvider extends ServiceProvider
             true,
         ));
 
-        // Customer reviews: the people who talk to customers add them, and
-        // the same people may delete them. Nobody else sees the section.
-        Gate::define('manage-reviews', fn (User $user): bool => in_array(
-            $user->role,
-            [UserRole::ADMIN, UserRole::ACCOUNT_MANAGER, UserRole::CONFIRMATION_AGENT],
-            true,
-        ));
-
         // Messages: the business's own people, the account manager and the
         // super admin. Who talks to whom is TeamChat's to say.
         Gate::define('use-messages', fn (User $user): bool => in_array(

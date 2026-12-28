@@ -2,7 +2,6 @@ import {
     Banknote,
     Calculator,
     LayoutGrid,
-    MessageCircleHeart,
     MessageCircleMore,
     MessagesSquare,
     Package,
@@ -34,7 +33,6 @@ import { index as ordersIndex } from '@/routes/orders';
 import { index as parcelsIndex } from '@/routes/parcels';
 import { index as productsIndex } from '@/routes/products';
 import { index as profitCalculatorIndex } from '@/routes/profit-calculator';
-import { index as reviewsIndex } from '@/routes/reviews';
 import { index as settlementsIndex } from '@/routes/settlements';
 import { index as storesIndex } from '@/routes/stores';
 import { index as usersIndex } from '@/routes/users';
@@ -66,11 +64,6 @@ export const mainNavItems: NavItem[] = [
         title: 'Customers',
         href: customersIndex(),
         icon: UsersRound,
-    },
-    {
-        title: 'Reviews',
-        href: reviewsIndex(),
-        icon: MessageCircleHeart,
     },
     // Blacklist is hidden from every sidebar for now, not removed: the
     // page still works at /customers/blacklist. Restore this entry (and
@@ -169,7 +162,6 @@ export const navItemRoles: Partial<Record<string, UserRole[]>> = {
         'confirmation_agent',
     ],
     // The people who talk to customers, and the admin.
-    Reviews: ['admin', 'account_manager', 'confirmation_agent'],
     Commissions: [
         'super_admin',
         'admin',
