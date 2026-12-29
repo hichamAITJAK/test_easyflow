@@ -53,12 +53,6 @@ export const mainNavItems: NavItem[] = [
         icon: ShoppingCart,
     },
     {
-        title: 'Inbox',
-        href: inboxIndex(),
-        icon: Inbox,
-        badge: 'inbox',
-    },
-    {
         title: 'Parcels',
         href: parcelsIndex(),
         icon: PackageSearch,
@@ -129,6 +123,13 @@ export const mainNavItems: NavItem[] = [
         group: 'Setup',
         href: whatsappIndex(),
         icon: MessageCircleMore,
+    },
+    {
+        title: 'Inbox',
+        group: 'Setup',
+        href: inboxIndex(),
+        icon: Inbox,
+        badge: 'inbox',
     },
     // Reports is hidden from the nav for now, not removed: the route and
     // page still work at /reports. Restore this entry (and the two
@@ -264,9 +265,25 @@ export function getVisibleNavItems(role?: UserRole | null): NavItem[] {
         return DELIVERY_NAV_ITEMS;
     }
 
-    return mainNavItems.filter((item) => {
+    const items = mainNavItems.filter((item) => {
         const allowedRoles = navItemRoles[item.title];
 
         return !allowedRoles || (role && allowedRoles.includes(role));
     });
+
+    // The inbox sits below WhatsApp. An agent has no WhatsApp link and one
+    // flat row of links: there it follows Orders, within reach on a phone.
+    if (role === 'confirmation_agent') {
+        const rank = (item: NavItem) =>
+            ['Dashboard', 'Orders', 'Inbox'].indexOf(item.title);
+
+        return [
+            ...items
+                .filter((item) => rank(item) >= 0)
+                .sort((a, b) => rank(a) - rank(b)),
+            ...items.filter((item) => rank(item) < 0),
+        ];
+    }
+
+    return items;
 }
