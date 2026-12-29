@@ -10,17 +10,20 @@ use App\Models\DeliveryAccount;
 use App\Models\Store;
 use App\Services\Operations\Couriers\AmeexService;
 use App\Services\Operations\Couriers\ColiixService;
+use App\Services\Operations\Couriers\DemoCourierService;
 use App\Services\Operations\Couriers\ForceLogService;
 use App\Services\Operations\Couriers\HavanaService;
 use App\Services\Operations\Couriers\OlivraisonService;
 use App\Services\Operations\Couriers\OnesstaService;
 use App\Services\Operations\Couriers\OzonExpressService;
 use App\Services\Operations\Couriers\SenditService;
+use App\Services\Operations\EcomPlatforms\DemoStoreService;
 use App\Services\Operations\EcomPlatforms\LightfunnelsService;
 use App\Services\Operations\EcomPlatforms\ShopifyService;
 use App\Services\Operations\EcomPlatforms\StoreepService;
 use App\Services\Operations\EcomPlatforms\WooCommerceService;
 use App\Services\Operations\EcomPlatforms\YouCanService;
+use App\Support\DemoAccess;
 use InvalidArgumentException;
 
 /**
@@ -36,6 +39,10 @@ class IntegrationManagerService
      */
     public function ecomPlatform(EcomPlatform $platform, Store $store): EcomPlatformInterface
     {
+        if (DemoAccess::matches($store->api_credentials)) {
+            return new DemoStoreService($store);
+        }
+
         // Every EcomPlatform case now has a service, so there is no default
         // arm left to write. A case added later with no arm here raises
         // PHP's own UnhandledMatchError, which says the same thing.
@@ -64,6 +71,10 @@ class IntegrationManagerService
      */
     public function courier(Courier $courier, ?DeliveryAccount $account = null): DeliveryCourierInterface
     {
+        if (DemoAccess::matches($account?->api_credentials)) {
+            return new DemoCourierService;
+        }
+
         return match ($courier) {
             Courier::SENDIT => new SenditService($account),
             Courier::OZONEXPRESS => new OzonExpressService($account),

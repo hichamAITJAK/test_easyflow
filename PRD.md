@@ -1051,3 +1051,18 @@ answered by the team together: read by one is read for all.
   queue flag only (this spec assumes a flag).
 - Daraja/local alternatives are out of scope; Cloud API only.
 - How long customers' photos and voice messages are kept: no limit today.
+
+## 14. Demo data
+
+`php artisan db:seed --class=FakerSeeder` builds three demo businesses for filming and showing the platform, with 90 days of orders up to today:
+
+- **Atlas Bazar**: online stores only (Shopify, YouCan).
+- **Souk Lbaraka**: manual stores only.
+- **Dar Yasmine**: online (Shopify, WooCommerce) and manual stores.
+
+Rules:
+
+- Demo stores, courier accounts and WhatsApp numbers hold a demo credential (`App\Support\DemoAccess`). They look connected, but every call is simulated: nothing reaches a store, a courier or Meta.
+- Running the seeder again rebuilds only these three businesses, with fresh dates. It never touches another business.
+- Outside a developer machine it needs `DEMO_PASSWORD`, the password of the demo logins.
+- Photo sources and licences are in `database/seeders/assets/SOURCES.txt`.

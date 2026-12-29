@@ -80,6 +80,9 @@ test('a bonus is never earned twice for the same period', function () {
 });
 
 test('running the command every day of a month awards one bonus, not thirty', function () {
+    // The orders are from the 1st, so the 28 runs see them on any day of the month.
+    Carbon::setTestNow(Carbon::today()->startOfMonth());
+
     $admin = makeBusinessUser();
     $agent = agentMeetingTarget($admin->business_id);
     bonusTarget($agent);

@@ -2,6 +2,7 @@
 
 namespace App\Services\Connectivity\WhatsApp;
 
+use App\Support\DemoAccess;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
@@ -27,7 +28,7 @@ class WhatsAppCloudClient
 
     public static function forToken(string $accessToken): self
     {
-        return new self($accessToken);
+        return DemoAccess::matches($accessToken) ? new DemoWhatsAppClient($accessToken) : new self($accessToken);
     }
 
     protected function http(): PendingRequest

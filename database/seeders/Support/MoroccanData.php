@@ -6,8 +6,7 @@ use Illuminate\Support\Str;
 
 /**
  * Moroccan-looking demo data for FakerSeeder: names, phones, cities with
- * their neighbourhoods, addresses written the way customers type them,
- * and the kind of products Moroccan COD stores sell, priced in MAD.
+ * their neighbourhoods and addresses written the way customers type them.
  * Faker has no Moroccan locale, so the lists live here.
  */
 class MoroccanData
@@ -86,49 +85,33 @@ class MoroccanData
     ];
 
     /**
-     * The catalogue: name, price in MAD, and at most one variant axis.
+     * @template T
      *
-     * @var list<array{name: string, price: int, axis?: array{0: string, 1: list<string>}}>
+     * @param  array<T>  $values
+     * @return T
      */
-    public const PRODUCTS = [
-        ['name' => 'Montre Connectée Ultra 8', 'price' => 249, 'axis' => ['Couleur', ['Noir', 'Argent', 'Rose']]],
-        ['name' => 'Écouteurs sans fil Pro 6', 'price' => 199, 'axis' => ['Couleur', ['Blanc', 'Noir']]],
-        ['name' => "Huile d'Argan Bio 100ml", 'price' => 149],
-        ['name' => 'Sérum Vitamine C', 'price' => 179],
-        ['name' => 'Lisseur Cheveux Céramique', 'price' => 299, 'axis' => ['Couleur', ['Noir', 'Rose']]],
-        ['name' => 'Tondeuse Barbe Rechargeable', 'price' => 229],
-        ['name' => 'Mini Blender Portable', 'price' => 189, 'axis' => ['Couleur', ['Blanc', 'Rose', 'Bleu']]],
-        ['name' => 'Friteuse à Air 5L', 'price' => 699, 'axis' => ['Couleur', ['Noir', 'Blanc']]],
-        ['name' => 'Aspirateur Voiture sans fil', 'price' => 249],
-        ['name' => 'Mini Projecteur HD', 'price' => 899],
-        ['name' => 'Lampe Solaire LED Extérieur', 'price' => 199],
-        ['name' => 'Caftan Brodé Femme', 'price' => 599, 'axis' => ['Taille', ['S', 'M', 'L', 'XL']]],
-        ['name' => 'Djellaba Homme Lin', 'price' => 449, 'axis' => ['Taille', ['M', 'L', 'XL']]],
-        ['name' => 'Babouches Cuir de Fès', 'price' => 179, 'axis' => ['Pointure', ['39', '40', '41', '42', '43']]],
-        ['name' => 'Sac à Main Cuir', 'price' => 349, 'axis' => ['Couleur', ['Noir', 'Camel', 'Bordeaux']]],
-        ['name' => 'Service à Thé Marocain 6 verres', 'price' => 299, 'axis' => ['Couleur', ['Doré', 'Argent']]],
-        ['name' => 'Tapis de Prière Mousse', 'price' => 159, 'axis' => ['Couleur', ['Vert', 'Bleu', 'Bordeaux']]],
-        ['name' => 'Kit Ghassoul & Savon Beldi', 'price' => 129],
-        ['name' => 'Coussin Orthopédique', 'price' => 199],
-        ['name' => 'Ceinture Amincissante', 'price' => 179, 'axis' => ['Taille', ['M', 'L', 'XL']]],
-        ['name' => 'Masseur Cervical Électrique', 'price' => 279],
-        ['name' => 'Support Téléphone Voiture', 'price' => 99],
-        ['name' => 'Power Bank Solaire 20000mAh', 'price' => 249],
-        ['name' => 'Bouilloire Électrique Inox', 'price' => 189],
-        ['name' => 'Set Couteaux Cuisine 6 pièces', 'price' => 219],
-        ['name' => 'Brosse Lissante Chauffante', 'price' => 249],
-        ['name' => 'Parfum Musc Tahara', 'price' => 99],
-        ['name' => 'Caméra Surveillance Wi-Fi', 'price' => 399],
-        ['name' => 'Produit Test - Échantillon', 'price' => 10],
-        ['name' => 'Produit Test - Livraison', 'price' => 20],
-    ];
+    public static function pick(array $values): mixed
+    {
+        return $values[array_rand($values)];
+    }
+
+    /** True $percent times out of a hundred. */
+    public static function chance(int $percent): bool
+    {
+        return mt_rand(1, 100) <= $percent;
+    }
+
+    public static function digits(int $count): string
+    {
+        return implode('', array_map(fn (): int => mt_rand(0, 9), range(1, $count)));
+    }
 
     /** @return array{first: string, last: string, name: string} */
     public static function person(?bool $female = null): array
     {
-        $female ??= fake()->boolean(55);
-        $first = fake()->randomElement($female ? self::FEMALE_FIRST_NAMES : self::MALE_FIRST_NAMES);
-        $last = fake()->randomElement(self::LAST_NAMES);
+        $female ??= self::chance(55);
+        $first = self::pick($female ? self::FEMALE_FIRST_NAMES : self::MALE_FIRST_NAMES);
+        $last = self::pick(self::LAST_NAMES);
 
         return ['first' => $first, 'last' => $last, 'name' => "{$first} {$last}"];
     }
@@ -141,7 +124,7 @@ class MoroccanData
     /** A mobile number as the platform stores it: 06XXXXXXXX / 07XXXXXXXX. */
     public static function phone(): string
     {
-        return fake()->randomElement(self::PHONE_PREFIXES).fake()->numerify('#######');
+        return self::pick(self::PHONE_PREFIXES).self::digits(7);
     }
 
     /** A city, weighted by how many orders it really sends. */
@@ -164,34 +147,38 @@ class MoroccanData
     /** An address in $city, written the way customers type it. */
     public static function address(string $city): string
     {
-        $quartier = fake()->randomElement(self::CITIES[$city][1] ?? ['Centre ville']);
+        $quartier = self::pick(self::CITIES[$city][1] ?? ['Centre ville']);
         $n = rand(1, 120);
         $m = rand(1, 80);
 
         $address = match (rand(1, 4)) {
             1 => "{$quartier}, Rue {$n} N° {$m}",
-            2 => 'Lotissement '.fake()->randomElement(self::LOTISSEMENTS)." N° {$m}, {$quartier}",
-            3 => 'Résidence '.fake()->randomElement(self::RESIDENCES).", Imm {$n} Appt {$m}, {$quartier}",
+            2 => 'Lotissement '.self::pick(self::LOTISSEMENTS)." N° {$m}, {$quartier}",
+            3 => 'Résidence '.self::pick(self::RESIDENCES).", Imm {$n} Appt {$m}, {$quartier}",
             default => "{$quartier}, Derb {$n} N° {$m}",
         };
 
-        return fake()->boolean(25) ? $address.', '.fake()->randomElement(self::LANDMARKS) : $address;
+        return self::chance(25) ? $address.', '.self::pick(self::LANDMARKS) : $address;
     }
 
     /** A Moroccan mobile/ADSL address (Maroc Telecom, Orange, inwi blocks). */
     public static function ip(): string
     {
-        $first = fake()->randomElement(['105', '41', '196', '102', '160']);
+        $first = self::pick(['105', '41', '196', '102', '160']);
 
         return $first.'.'.rand(0, 255).'.'.rand(0, 255).'.'.rand(1, 254);
     }
 
     public static function orderNote(): string
     {
-        return fake()->randomElement(self::ORDER_NOTES);
+        return self::pick(self::ORDER_NOTES);
     }
 
-    /** firstname.lastname@easyflow.ma, for staff accounts. */
+    /**
+     * firstname.lastname@easyflow.ma, for staff accounts.
+     *
+     * @param  array{first: string, last: string}  $person
+     */
     public static function staffEmail(array $person): string
     {
         $slug = fn (string $part) => str_replace(' ', '', strtolower(Str::ascii($part)));
